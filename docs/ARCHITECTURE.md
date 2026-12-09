@@ -1,0 +1,41 @@
+# Architecture
+
+## Phase 1 runtime
+
+CMake builds the C++17 terminal executable from `src/main.cpp`. The entry point writes the welcome screen to standard output and returns a failure status if the write fails. CTest launches the built executable and checks its exit status, standard error, and welcome text. The test resolves the executable through its CMake target so the same test can run with single- and multi-configuration generators.
+
+## Phase 2 library
+
+`datarecall_dsa` is a static CMake library in `src/core_dsa/`. Its classes live in the `datarecall::dsa` namespace and accept strings as reusable identifiers or payloads. Each class has a header and a source file. The six DSA test executables link to this library independently. The terminal executable still runs the Phase 1 welcome screen.
+
+The queue, list, adjacency lists, and collision chains own linked nodes with `std::unique_ptr`. Raw pointers track positions such as list tails, graph neighbors, and tree parents. The tree owns its nodes in a flat linked chain, independently of its parent and child links. Node cleanup is iterative. The hash table owns a bucket array, and the priority queue owns a growable array that it maintains as a binary max-heap. Traversal methods return snapshot vectors so callers own and can retain the results.
+
+The graph is simple and undirected. It traverses only existing vertices and edges supplied by the caller and performs no network or filesystem I/O. The hash table indexes supplied fingerprint strings by bucket and associates each key with multiple distinct locations. It performs no content fingerprinting. The tree represents folder IDs and labels supplied by the caller. The library produces no storage verification results. See the [data structures guide](DSA_GUIDE.md) for operation contracts and complexity.
+
+## Module boundaries
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/core_dsa/` | Handwritten queue, list, hash table, graph, general tree, and priority queue. |
+| `src/file_scanning/` | Read-only file observations within approved local roots, with explicit coverage and failure reporting. |
+| `src/cryptography/` | Content fingerprints from a reviewed cryptographic implementation. |
+| `src/ghost_copy_detection/` | Identify matching copies using observations from approved storage. |
+| `src/deletion_verification/` | Evaluate evidence against the requested deletion scope and assign a storage state. |
+| `src/resurrection_detection/` | Compare historical and current observations for the same file identity and storage scope. |
+| `src/networking/` | Communicate with explicitly authorized, authenticated storage servers. |
+| `src/database/` | Persist scoped observations and the history needed for later comparisons. |
+| `src/frontend/` | Present evidence, storage states, and coverage gaps to the user. |
+
+The other module directories remain reserved for their planned implementations. The terminal frontend will present evidence supplied by the verification modules, and verification will consume observations collected through the scanning and networking boundaries. This gives the test suite entry points for checking evidence handling independently of terminal formatting.
+
+## Storage states
+
+Every result applies to a file identity, a defined storage scope, and an observation time.
+
+| State | Required evidence |
+| --- | --- |
+| **Verified** | A completed check establishes that no matching copy was observed across the defined authorized scope. The result applies to that scope and observation time. |
+| **Remaining** | A matching copy was observed within the defined scope. Other locations can still have coverage gaps. |
+| **Unknown** | Evidence is insufficient to establish absence or confirm a remaining copy. Examples include an unreachable server, a permission error, or incomplete coverage. |
+
+Record coverage gaps alongside the result. A resurrection finding requires a prior **Verified** observation followed by a comparable **Remaining** observation. A first successful observation after an **Unknown** result can establish a remaining copy, with its earlier history still unknown.
