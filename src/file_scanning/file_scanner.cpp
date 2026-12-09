@@ -62,9 +62,10 @@ void finishDirectory(ScanResult& result, const std::vector<DirectoryFrame>& stac
     }
 }
 
-Sha256Result fingerprintFile(const DirectoryFrame& parent, const fs::path& name,
+Sha256Result fingerprintFile(const LocalEntry& parent, const fs::path& relative,
                              const LocalEntry& entry, const EntryMetadata& before,
-                             const CancelCheck& cancelled)
+                             const CancelCheck& cancelled, const CapturePolicy& policy,
+                             CapturedBytes& captured)
 {
     std::ifstream input(entry.guardedPath(), std::ios::binary);
     if (!input) {
@@ -72,7 +73,30 @@ Sha256Result fingerprintFile(const DirectoryFrame& parent, const fs::path& name,
         failure.error = "Cannot open file for reading";
         return failure;
     }
-    auto result = Sha256::hash(input, cancelled);
+    bool first = true;
+    ChunkVisitor collect;
+    if (policy.select) {
+        collect = [&](std::string_view chunk) {
+            if (first) {
+                first = false;
+                captured.selected = policy.select(relative, chunk);
+                captured.overLimit = captured.selected && before.size > policy.maxBytes;
+                if (captured.selected && !captured.overLimit) {
+                    captured.data.reserve(static_cast<std::size_t>(before.size));
+                }
+            }
+            if (captured.selected && !captured.overLimit) {
+                if (chunk.size() > static_cast<std::size_t>(before.size) - captured.data.size()) {
+                    captured.data.clear();
+                    captured.overLimit = true;
+                } else {
+                    const auto* bytes = reinterpret_cast<const unsigned char*>(chunk.data());
+                    captured.data.insert(captured.data.end(), bytes, bytes + chunk.size());
+                }
+            }
+        };
+    }
+    auto result = Sha256::hash(input, cancelled, collect);
     if (!result.fingerprint) {
         return result;
     }
@@ -80,10 +104,13 @@ Sha256Result fingerprintFile(const DirectoryFrame& parent, const fs::path& name,
     std::error_code error;
     const auto after = entry.metadata(error);
     if (!error && before.sameObservation(after) && result.bytesRead == before.size) {
-        auto current = parent.entry.openChild(name, error);
+        auto current = parent.openChild(relative.filename(), error);
         if (!error) {
             const auto named = current.metadata(error);
             if (!error && before.sameObservation(named)) {
+                if (first && policy.select) {
+                    captured.selected = policy.select(relative, {});
+                }
                 return result;
             }
         }
@@ -118,7 +145,8 @@ const std::vector<std::string>& ScanResult::distinctFingerprints() const noexcep
     return distinctFingerprints_;
 }
 
-ScanResult FileScanner::scan(const fs::path& authorizedRoot, const CancelCheck& cancelled) const
+ScanResult FileScanner::scan(const fs::path& authorizedRoot, const CancelCheck& cancelled,
+                             const CapturePolicy& capture, const FileVisitor& visit) const
 {
     const auto start = std::chrono::steady_clock::now();
     ScanResult result;
@@ -136,7 +164,7 @@ ScanResult FileScanner::scan(const fs::path& authorizedRoot, const CancelCheck& 
             result.root = authorizedRoot;
             report(result, {}, "Cannot resolve authorized directory", error);
         } else {
-            scanRoot(result, cancelled);
+            scanRoot(result, cancelled, capture, visit);
         }
     }
     result.elapsed = std::chrono::steady_clock::now() - start;
@@ -153,7 +181,62 @@ std::optional<ScanResult> FileScanner::scanNext(dsa::Queue& authorizedRoots,
     return scan(fs::u8path(*request), cancelled);
 }
 
-void FileScanner::scanRoot(ScanResult& result, const CancelCheck& cancelled) const
+FileObservation FileScanner::inspect(const fs::path& authorizedFile, const CancelCheck& cancelled,
+                                     const CapturePolicy& capture) const
+{
+    FileObservation observation;
+    if (cancelled && cancelled()) {
+        observation.interrupted = true;
+        return observation;
+    }
+
+    if (authorizedFile.empty() || authorizedFile.filename().empty() ||
+        std::find(authorizedFile.begin(), authorizedFile.end(), fs::path("..")) !=
+            authorizedFile.end()) {
+        observation.error = "Invalid authorized reference file path";
+        return observation;
+    }
+
+    std::error_code error;
+    const auto absolute = fs::absolute(authorizedFile, error);
+    if (error) {
+        observation.error = "Cannot resolve reference file: " + error.message();
+        return observation;
+    }
+    auto parent = LocalEntry::openRoot(absolute.parent_path(), error);
+    if (error || parent.metadata(error).type != EntryType::directory) {
+        observation.error = "Cannot open the reference parent without following links";
+        if (error) {
+            observation.error += ": " + error.message();
+        }
+        return observation;
+    }
+    auto entry = parent.openChild(absolute.filename(), error);
+    const auto before = error ? EntryMetadata{} : entry.metadata(error);
+    if (error || before.type != EntryType::regular) {
+        observation.error = "Reference must be an accessible regular file without following links";
+        if (error) {
+            observation.error += ": " + error.message();
+        }
+        return observation;
+    }
+
+    const auto scanned = std::chrono::system_clock::now();
+    auto hashed = fingerprintFile(parent, absolute.filename(), entry, before, cancelled,
+                                  capture, observation.bytes);
+    if (hashed.fingerprint) {
+        observation.file = FileRecord{absolute.filename(), absolute, before.size, before.modified,
+                                      scanned, std::move(hashed.fingerprint)};
+    } else {
+        observation.bytes = {};
+        observation.error = std::move(hashed.error);
+        observation.interrupted = hashed.interrupted;
+    }
+    return observation;
+}
+
+void FileScanner::scanRoot(ScanResult& result, const CancelCheck& cancelled,
+                           const CapturePolicy& capture, const FileVisitor& visit) const
 {
     std::error_code error;
     auto root = LocalEntry::openRoot(result.root, error);
@@ -232,7 +315,9 @@ void FileScanner::scanRoot(ScanResult& result, const CancelCheck& cancelled) con
 
         FileRecord record{name, relative, before.size, before.modified,
                           std::chrono::system_clock::now(), std::nullopt};
-        auto fingerprint = fingerprintFile(parent, name, entry, before, cancelled);
+        CapturedBytes captured;
+        auto fingerprint = fingerprintFile(parent.entry, relative, entry, before, cancelled,
+                                           capture, captured);
         if (fingerprint.fingerprint) {
             const auto& digest = *fingerprint.fingerprint;
             const bool first = !result.index_->contains(digest);
@@ -242,6 +327,9 @@ void FileScanner::scanRoot(ScanResult& result, const CancelCheck& cancelled) con
                 }
                 record.fingerprint = std::move(fingerprint.fingerprint);
                 ++result.fingerprinted;
+                if (visit) {
+                    visit(record, captured);
+                }
             } else {
                 ++result.skippedEntries;
                 report(result, relative, "Duplicate location encountered during traversal");

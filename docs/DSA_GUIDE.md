@@ -135,3 +135,7 @@ With `n` active items and capacity `C`, space is **O(C)**, with `C` proportional
 ## Phase 3 integration
 
 `FileScanner::scanNext` consumes a preauthorized root from the Queue. The GeneralTree records the observed folder hierarchy. File traversal itself uses an iterative DFS stack of filesystem iterators and guarded directory handles. The HashTable associates each successful SHA-256 fingerprint with relative locations stored in its DoublyLinkedList. Graph and PriorityQueue remain available for future features. See the [file scanner guide](FILE_SCANNER.md) for complexity and examples.
+
+## Phase 4 BK-tree
+
+The manually implemented BK-tree adds an index for 64-bit perceptual fingerprints. A node stores one fingerprint, its distinct locations, and distance-labeled child edges. Insertion follows the edge for the computed distance. Searching uses that distance and the triangle inequality to prune irrelevant branches. A wide threshold can still visit every node. Results are sorted so repeated queries are deterministic. The Phase 3 HashTable and DoublyLinkedList remain the exact-match index. See the [ghost copy guide](GHOST_COPY_DETECTION.md) for complexity and measured benchmarks.

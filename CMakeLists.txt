@@ -14,6 +14,7 @@ add_library(datarecall_dsa STATIC
     src/core_dsa/graph.cpp
     src/core_dsa/general_tree.cpp
     src/core_dsa/priority_queue.cpp
+    src/core_dsa/bk_tree.cpp
 )
 target_include_directories(datarecall_dsa PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/core_dsa")
 target_compile_features(datarecall_dsa PUBLIC cxx_std_17)
@@ -47,6 +48,32 @@ if(DATARECALL_ENABLE_SCANNER)
     endif()
 endif()
 
+if(TARGET datarecall_scanner)
+    add_library(datarecall_ghost STATIC
+        src/ghost_copy_detection/copy_search.cpp
+        src/ghost_copy_detection/image_decode.cpp
+        src/ghost_copy_detection/perceptual_hash.cpp
+    )
+    target_include_directories(datarecall_ghost PUBLIC src/ghost_copy_detection)
+    target_link_libraries(datarecall_ghost PUBLIC datarecall_scanner)
+    if(WIN32 AND MSVC)
+        target_compile_definitions(datarecall_ghost PRIVATE DATARECALL_WIC)
+        target_link_libraries(datarecall_ghost PRIVATE windowscodecs shlwapi ole32)
+    else()
+        find_package(PNG QUIET)
+        find_package(JPEG QUIET)
+        if(PNG_FOUND AND JPEG_FOUND)
+            target_compile_definitions(datarecall_ghost PRIVATE DATARECALL_PNG_JPEG)
+            target_link_libraries(datarecall_ghost PRIVATE PNG::PNG JPEG::JPEG)
+        else()
+            message(WARNING "PNG/JPEG perceptual matching disabled. Install development files for libpng and libjpeg-turbo to enable it.")
+        endif()
+    endif()
+    target_sources(datarecall PRIVATE src/ghost_copy_detection/ghost_cli.cpp)
+    target_link_libraries(datarecall PRIVATE datarecall_ghost)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_GHOST_SEARCH)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(
@@ -60,6 +87,12 @@ if(BUILD_TESTING)
         target_link_libraries(test_${structure} PRIVATE datarecall_dsa)
         add_test(NAME datarecall.dsa.${structure} COMMAND test_${structure})
     endforeach()
+    add_executable(test_bk_tree tests/ghost/test_bk_tree.cpp)
+    target_include_directories(test_bk_tree PRIVATE tests/dsa)
+    target_link_libraries(test_bk_tree PRIVATE datarecall_dsa)
+    add_test(NAME datarecall.ghost.bk_tree COMMAND test_bk_tree)
+    add_executable(benchmark_bk_tree tests/ghost/benchmark_bk_tree.cpp)
+    target_link_libraries(benchmark_bk_tree PRIVATE datarecall_dsa)
     if(TARGET datarecall_scanner)
         foreach(suite IN ITEMS sha256 file_scanner)
             add_executable(test_${suite} tests/scanner/test_${suite}.cpp)
@@ -72,6 +105,21 @@ if(BUILD_TESTING)
                 "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
                 "-DFIXTURE_DIR=${CMAKE_CURRENT_BINARY_DIR}/scanner-cli-fixtures"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scanner/cli_test.cmake"
+        )
+    endif()
+    if(TARGET datarecall_ghost)
+        foreach(suite IN ITEMS perceptual_hash copy_search)
+            add_executable(test_${suite} tests/ghost/test_${suite}.cpp)
+            target_include_directories(test_${suite} PRIVATE tests/dsa)
+            target_link_libraries(test_${suite} PRIVATE datarecall_ghost)
+            add_test(NAME datarecall.ghost.${suite}
+                COMMAND test_${suite} "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures")
+        endforeach()
+        add_test(NAME datarecall.ghost.cli
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
+                "-DFIXTURE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ghost-cli-fixtures"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/cli_test.cmake"
         )
     endif()
 endif()

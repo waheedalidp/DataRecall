@@ -16,6 +16,26 @@ void requestStop(int)
     interrupted = 1;
 }
 
+}  // namespace
+
+CliCancellation::CliCancellation()
+{
+    interrupted = 0;
+    previous_ = std::signal(SIGINT, requestStop);
+}
+
+CliCancellation::~CliCancellation()
+{
+    if (previous_ != SIG_ERR) {
+        std::signal(SIGINT, previous_);
+    }
+}
+
+bool CliCancellation::requested() const noexcept
+{
+    return interrupted != 0;
+}
+
 std::string quotedPath(const std::string& path)
 {
     constexpr char hex[] = "0123456789abcdef";
@@ -36,16 +56,10 @@ std::string quotedPath(const std::string& path)
     return output + '"';
 }
 
-}  // namespace
-
 int runScan(const std::filesystem::path& root)
 {
-    interrupted = 0;
-    const auto previous = std::signal(SIGINT, requestStop);
-    const auto result = FileScanner{}.scan(root, [] { return interrupted != 0; });
-    if (previous != SIG_ERR) {
-        std::signal(SIGINT, previous);
-    }
+    const CliCancellation cancellation;
+    const auto result = FileScanner{}.scan(root, [&] { return cancellation.requested(); });
 
     std::cout << "Authorized scan directory: " << quotedPath(result.root.generic_u8string())
               << "\nFiles discovered: " << result.files.size()

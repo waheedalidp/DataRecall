@@ -6,6 +6,9 @@
 #include <exception>
 #include <string_view>
 #endif
+#ifdef DATARECALL_HAS_GHOST_SEARCH
+#include "ghost_cli.hpp"
+#endif
 
 namespace {
 
@@ -39,18 +42,32 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_SCANNER
 #ifdef _WIN32
     const bool scanCommand = std::wstring_view(argv[1]) == L"scan";
+#ifdef DATARECALL_HAS_GHOST_SEARCH
+    const bool findCommand = std::wstring_view(argv[1]) == L"find-copies";
+#endif
 #else
     const bool scanCommand = std::string_view(argv[1]) == "scan";
+#ifdef DATARECALL_HAS_GHOST_SEARCH
+    const bool findCommand = std::string_view(argv[1]) == "find-copies";
 #endif
-    if (argc == 3 && scanCommand) {
-        try {
+#endif
+    try {
+        if (argc == 3 && scanCommand) {
             return datarecall::runScan(std::filesystem::path(argv[2]));
-        } catch (const std::exception& error) {
-            std::cerr << "Scan failed: " << error.what() << '\n';
-            return EXIT_FAILURE;
         }
+#ifdef DATARECALL_HAS_GHOST_SEARCH
+        if (findCommand) {
+            return datarecall::runFindCopies({argv + 2, argv + argc});
+        }
+#endif
+    } catch (const std::exception& error) {
+        std::cerr << "Scan failed: " << error.what() << '\n';
+        return EXIT_FAILURE;
     }
     std::cerr << "Usage: datarecall scan PATH\n";
+#ifdef DATARECALL_HAS_GHOST_SEARCH
+    std::cerr << "       datarecall find-copies REFERENCE_FILE AUTHORIZED_DIRECTORY [DIRECTORY ...]\n";
+#endif
 #else
     static_cast<void>(argv);
     std::cerr << "Scanning is unavailable in this build. See the README for dependencies.\n";

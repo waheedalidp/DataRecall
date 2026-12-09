@@ -1,6 +1,6 @@
 # DataRecall development rules
 
-- Work only on the phase the user authorizes. Phase 3 covers read-only, caller-authorized scanning and SHA-256 fingerprinting. Preserve the Phase 1 welcome screen and Phase 2 DSA tests. Begin Phase 4 only when instructed.
+- Work only on the phase the user authorizes. Phase 4 covers caller-authorized ghost copy detection and local image fingerprinting. Preserve Phase 1 through Phase 3 functionality and tests. Begin Phase 5 only when instructed.
 - Use standard C++17 and CMake. Support Windows and Linux where practical, and document platform-specific assumptions.
 - Follow object-oriented design for components with state or behavior. Put class declarations in headers and implementations in source files.
 - Implement the core data structures manually as classes in the appropriate later phases. Document their invariants and time and space complexity.

@@ -5,10 +5,12 @@
 #include <iosfwd>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace datarecall {
 
 using CancelCheck = std::function<bool()>;
+using ChunkVisitor = std::function<void(std::string_view)>;
 
 class Sha256Result {
 public:
@@ -20,7 +22,8 @@ public:
 
 class Sha256 {
 public:
-    static Sha256Result hash(std::istream& input, const CancelCheck& cancelled = {});
+    static Sha256Result hash(std::istream& input, const CancelCheck& cancelled = {},
+                             const ChunkVisitor& visit = {});
 };
 
 }  // namespace datarecall

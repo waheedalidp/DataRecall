@@ -18,6 +18,10 @@ The optional `datarecall_scanner` target links the DSA library and OpenSSL Crypt
 
 See the [file scanner guide](FILE_SCANNER.md) for path boundaries, operation details, and complexity.
 
+## Phase 4 ghost copy detection
+
+The optional scanner build includes `datarecall_ghost`. A search uses the Phase 3 read-only guards for the reference and each authorized root. The SHA-256 chunk visitor can capture selected, bounded bytes from the same observation, releasing them to the image decoder only after the stability checks. The custom HashTable supplies exact locations. The BK-tree indexes supported non-exact image candidates by 64-bit Hamming distance. The result keeps matches independent of scope issues and consults a caller-supplied inventory to mark exact matches as known or newly discovered. See the [ghost copy guide](GHOST_COPY_DETECTION.md).
+
 ## Module boundaries
 
 | Directory | Responsibility |
@@ -25,7 +29,7 @@ See the [file scanner guide](FILE_SCANNER.md) for path boundaries, operation det
 | `src/core_dsa/` | Handwritten queue, list, hash table, graph, general tree, and priority queue. |
 | `src/file_scanning/` | Read-only file observations within approved local roots, with explicit coverage and failure reporting. |
 | `src/cryptography/` | Content fingerprints from a reviewed cryptographic implementation. |
-| `src/ghost_copy_detection/` | Identify matching copies using observations from approved storage. |
+| `src/ghost_copy_detection/` | Report exact copies, known locations, and possible visual matches within caller-authorized scopes. |
 | `src/deletion_verification/` | Evaluate evidence against the requested deletion scope and assign a storage state. |
 | `src/resurrection_detection/` | Compare historical and current observations for the same file identity and storage scope. |
 | `src/networking/` | Communicate with explicitly authorized, authenticated storage servers. |

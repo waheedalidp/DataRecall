@@ -1,4 +1,4 @@
-name: Phase 3 build and test
+name: DataRecall build and test
 
 on:
   pull_request:
@@ -21,14 +21,14 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
           cmake --build build --parallel
-          cmake --build build --target test_file_scanner
-          ctest --test-dir build --output-on-failure
+          cmake --build build --target test_copy_search
+          ctest --test-dir build --verbose --output-on-failure
       - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
         run: |
-          ./scripts/verify-phase3.sh build/sanitized -g -O1 -fsanitize=address,undefined \
+          ./scripts/verify-phase4.sh build/sanitized -g -O1 -fsanitize=address,undefined \
             -fno-omit-frame-pointer -fno-pie -no-pie
 
   windows:
@@ -53,6 +53,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Debug --target test_file_scanner
+          cmake --build build --config Debug --target test_copy_search
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Debug --verbose --output-on-failure
