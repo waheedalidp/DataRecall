@@ -6,11 +6,17 @@ CMake builds the C++17 terminal executable from `src/main.cpp`. The entry point 
 
 ## Phase 2 library
 
-`datarecall_dsa` is a static CMake library in `src/core_dsa/`. Its classes live in the `datarecall::dsa` namespace and accept strings as reusable identifiers or payloads. Each class has a header and a source file. The six DSA test executables link to this library independently. The terminal executable still runs the Phase 1 welcome screen.
+`datarecall_dsa` is a static CMake library in `src/core_dsa/`. Its classes live in the `datarecall::dsa` namespace and accept strings as reusable identifiers or payloads. Each class has a header and a source file. The six DSA test executables link to this library independently. The terminal executable displays the Phase 1 welcome screen when run without arguments.
 
 The queue, list, adjacency lists, and collision chains own linked nodes with `std::unique_ptr`. Raw pointers track positions such as list tails, graph neighbors, and tree parents. The tree owns its nodes in a flat linked chain, independently of its parent and child links. Node cleanup is iterative. The hash table owns a bucket array, and the priority queue owns a growable array that it maintains as a binary max-heap. Traversal methods return snapshot vectors so callers own and can retain the results.
 
 The graph is simple and undirected. It traverses only existing vertices and edges supplied by the caller and performs no network or filesystem I/O. The hash table indexes supplied fingerprint strings by bucket and associates each key with multiple distinct locations. It performs no content fingerprinting. The tree represents folder IDs and labels supplied by the caller. The library produces no storage verification results. See the [data structures guide](DSA_GUIDE.md) for operation contracts and complexity.
+
+## Phase 3 scanner
+
+The optional `datarecall_scanner` target links the DSA library and OpenSSL Crypto. `FileScanner` observes caller-authorized local files, the platform guard owns read-only handles and rejects unsafe paths, and `Sha256` streams bytes through EVP. The CLI presents coverage, elapsed time, and fingerprint groups, while the reusable result exposes file metadata, issues, the directory tree, and the fingerprint index. The queue adapter consumes one preauthorized path at a time. Phase 3 does not produce deletion or resurrection results.
+
+See the [file scanner guide](FILE_SCANNER.md) for path boundaries, operation details, and complexity.
 
 ## Module boundaries
 

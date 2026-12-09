@@ -2,14 +2,16 @@
 
 **Deleted Doesn't Always Mean Gone.**
 
-DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers.
+DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints.
 
 ## Prerequisites
 
 - CMake 3.20 or newer, including CTest.
 - A C++17 compiler and the matching build tool for your CMake generator. Typical Linux setups use GCC or Clang with Make or Ninja. Windows can use Visual Studio with MSVC and the C++ desktop development workload.
 
-The application and DSA library use the C++ standard library. The test suite uses CTest and requires no external test framework.
+The scanner requires OpenSSL 3 Crypto headers and libraries. On Linux, use the distribution's OpenSSL development package, a Linux 5.6+ kernel, current Linux headers, and a mounted `/proc`. On Windows, use an OpenSSL 3 development build that matches the compiler and target architecture. Set `-DOPENSSL_ROOT_DIR=PATH` at configuration time if needed, and make the matching OpenSSL DLLs available on `PATH` for a dynamic build.
+
+Without supported scanner dependencies, CMake builds the Phase 1 welcome screen and Phase 2 tests. You can explicitly request that baseline with `-DDATARECALL_ENABLE_SCANNER=OFF`. The test suite uses CTest and requires no external test framework.
 
 ## Build, test, and run
 
@@ -43,7 +45,19 @@ CTest registers the terminal smoke test and one executable per data structure. T
 
 On Linux with Bash, GCC, and Python 3, run `./scripts/verify-phase2.sh`. This builds and runs the six DSA suites and the terminal smoke check with strict compiler warnings. It writes build outputs to `build/phase2` by default.
 
-### Expected terminal output
+### Phase 3 scanner and Linux fallback
+
+```sh
+./scripts/verify-phase3.sh
+mkdir -p build/example/nested
+printf abc > build/example/example.txt
+printf abc > build/example/nested/copy.bin
+./build/phase3/datarecall scan build/example
+```
+
+The fallback uses Bash, GCC, Python 3, pkg-config, and OpenSSL 3 development files. For a CMake build, substitute `./build/datarecall` or `.\build\Release\datarecall.exe` on Windows. Supply only a directory you authorize. A missing or unreadable path produces an incomplete result, and fingerprints are shown only for successful reads. Keep scan output private.
+
+### Expected terminal output without arguments
 
 ```text
 DataRecall
@@ -56,6 +70,7 @@ Welcome to DataRecall.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Data structures guide](docs/DSA_GUIDE.md)
+- [File scanner and fingerprinting](docs/FILE_SCANNER.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Development rules](AGENTS.md)
