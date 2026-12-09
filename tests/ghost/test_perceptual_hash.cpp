@@ -19,6 +19,9 @@ std::vector<unsigned char> read(const fs::path& path)
 
 int main(int argc, char* argv[])
 {
+#ifdef DATARECALL_REQUIRE_IMAGE_DECODERS
+    CHECK(PerceptualHash::decoderAvailable());
+#endif
     CHECK(argc == 2);
     const auto root = fs::path(argv[1]);
     const auto original = read(root / "reference.png");

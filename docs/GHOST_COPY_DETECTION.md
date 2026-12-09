@@ -9,7 +9,9 @@ A ghost copy is a matching location absent from the caller's known-location inve
 | `NO_MATCH_OBSERVED` | The successfully checked scope yielded no exact or enabled visual match. |
 | `UNKNOWN` | The scope has an evidence gap, such as a missing directory, a skipped link, or an undecodable candidate for a usable image reference. |
 
-A single scope can report positive matches and `UNKNOWN` coverage. The selected reference path is excluded from its own results. Each root is evaluated independently, and terminal output deduplicates matching paths across overlapping roots. Inventory comparisons use normalized absolute path spelling. Filesystem aliases, differently spelled paths on a case-insensitive filesystem, and hard links may appear as distinct locations.
+A single scope can report positive matches and `UNKNOWN` coverage. Each root retains its own observations. The consolidated search result and terminal output show one match per location across overlapping roots. If a live location produces both visual and exact observations, the consolidated result shows the exact match. Cancellation preserves completed observations and marks unchecked roots as `UNKNOWN`.
+
+Reference exclusion, inventory checks and consolidation all use normalized absolute paths. Ordinary Windows paths use ordinal case-insensitive comparison so changing the case of a drive or component does not create another location. Linux comparison is case-sensitive. The Windows alias policy can conflate case-distinct names in opt-in case-sensitive directories. Hard links and aliases such as alternate Windows short names may still appear as distinct locations.
 
 ## How matching works
 
@@ -22,6 +24,10 @@ Ordinary non-image references run exact searches. By file signature or recognize
 ## 64-bit perceptual fingerprint
 
 The decoder accepts PNG or 8-bit JPEG. Windows builds using MSVC use Windows Imaging Component (WIC), an operating-system component. Linux and other supported toolchains can use libpng and libjpeg-turbo development packages. libpng uses the permissive libpng license. libjpeg-turbo uses the IJG, modified BSD, and zlib licenses. OpenCV development files were unavailable in the development workspace. With no decoder backend, exact matching and the previous scanner remain available.
+
+WIC and libpng/libjpeg-turbo are separate implementations. The same preprocessing, DCT and threshold run on both platforms. Decoder-specific rounding and color conversion can still affect coefficients near the median, especially for JPEG, so the public comparison reports a Hamming distance and a decision within the requested threshold.
+
+The shared synthetic fixtures measured the same distances on Linux with libpng/libjpeg-turbo and Windows with WIC. At the default threshold of 8, the resized PNG matched at 0, the recompressed JPEG matched at 1, and the unrelated PNG was outside the threshold at 31. On each backend, adding the EXIF orientation tag left the JPEG fingerprint unchanged. These measurements describe the fixtures.
 
 The code caps encoded inputs at 8 MiB, each dimension at 4,096 pixels, and decoded area at 4,194,304 pixels. It checks the header before decoding, bounds PNG chunks and checks their CRCs, and omits ancillary PNG metadata other than transparency. The supported decoder produces RGBA, which the application converts to a fixed grayscale weighting and composites over white. It works in stored pixel orientation for both formats, ignoring EXIF rotation tags.
 
@@ -55,16 +61,24 @@ In this run pruning paid off at radius 1. Wider radii visited more of the tree a
 From the project directory, build with CMake and use an authorized reference and directories. Repeat `--known PATH` for each inventory location. Relative arguments resolve from the current working directory. Use `--` before any further directory names that begin with a dash.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/datarecall find-copies "reference.png" "copies" "archive" --known "copies/existing.png" --threshold 8
 ./build/benchmark_bk_tree
 ```
 
-On Linux with GCC but without CMake, use `./scripts/verify-phase4.sh` and run `./build/phase4/datarecall`. On Windows with Visual Studio, build with `--config Release`, use `-C Release` with CTest, and run `.\build\Release\datarecall.exe find-copies ...`. Exit codes are 0 for complete, 2 for incomplete, 130 for interrupted, and 1 for a usage or unrecoverable error.
+On Debian the development packages are `libpng-dev` and `libjpeg62-turbo-dev`. The Ubuntu CI uses `libpng-dev` and `libjpeg-turbo8-dev`. Omit `-DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` to allow an exact-only build when decoder dependencies are absent. With the option enabled, CMake fails explicitly if the scanner or a decoder backend is missing, and the visual test executables fail if their backend is disabled.
+
+On Linux with GCC but without CMake, use `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase4.sh` and run `./build/phase4/datarecall`. On Windows with Visual Studio, build with `--config Release`, use `-C Release` with CTest, and run `.\build\Release\datarecall.exe find-copies ...`. Exit codes are 0 for complete, 2 for incomplete, 130 for interrupted, and 1 for a usage or unrecoverable error.
 
 Use synthetic images for development. The committed test images are generated by `tests/ghost/generate_fixtures.py`. Pillow is only needed to regenerate those fixtures. Images and results are processed locally. Keep fingerprints and paths private. The platform guards refuse linked paths, including Windows directory junctions, and retain the Phase 3 stability checks. These are live observations, with no atomic snapshot of a changing filesystem. Cancellation is cooperative between filesystem reads and candidate processing.
+
+## Proposed saved-fingerprint input for Phase 5
+
+Give a future verification request an explicit choice of reference source, such as `std::variant<AuthorizedReferenceFile, SavedFingerprints>`. The saved record should carry a validated 64-character hexadecimal SHA-256 digest, the capture timestamp and provenance, and an optional 64-bit perceptual fingerprint with an algorithm/version tag. An optional recorded original path can support reference exclusion as a location hint. It should never implicitly authorize reading that path.
+
+The saved reference mode should accept the record without opening the original file. Require the same explicit authorized roots and known-location inventory as a live search. Validate the SHA-256 digest before starting the scan, and only compare perceptual values produced by a supported algorithm version. If relevant visual or scan evidence is unavailable, report an evidence gap while retaining exact findings. A missing original is not by itself evidence of deletion across storage. This is an interface proposal for Phase 5.
 
 ## Viva questions
 

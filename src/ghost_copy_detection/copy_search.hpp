@@ -40,6 +40,8 @@ class CopySearchResult {
 public:
     std::optional<std::string> referenceFingerprint;
     std::vector<CopyScope> scopes;
+    // One match per location across all scopes. Exact evidence takes precedence.
+    std::vector<CopyMatch> matches;
     std::vector<CopyIssue> referenceIssues;
     bool interrupted = false;
     std::chrono::steady_clock::duration elapsed{};

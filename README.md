@@ -65,6 +65,8 @@ The fallback uses Bash, GCC, Python 3, pkg-config, and OpenSSL 3 development fil
 
 Supply only authorized paths. Repeat `--known PATH` for more inventory locations. Exact matches and possible visual matches appear in separate lists. Windows MSVC uses WIC from the Windows SDK. On Linux install libpng and libjpeg-turbo development files if authorized to enable image matching. Exact matching remains available in scanner builds without image development dependencies. Run `./scripts/verify-phase4.sh` for the Linux fallback and `./build/phase4/datarecall` for its executable.
 
+Set `-DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` when configuring CMake to require PNG and JPEG support. Both CI platforms require it. The Linux fallback has the equivalent `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase4.sh` command.
+
 ### Expected terminal output without arguments
 
 ```text

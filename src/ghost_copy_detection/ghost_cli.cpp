@@ -6,7 +6,6 @@
 #include <charconv>
 #include <iomanip>
 #include <iostream>
-#include <set>
 
 namespace datarecall {
 namespace {
@@ -50,23 +49,22 @@ bool parse(const std::vector<std::filesystem::path>& arguments, CopySearchReques
 
 void displayMatches(const CopySearchResult& result, MatchKind kind)
 {
-    std::set<std::filesystem::path> displayed;
-    for (const auto& scope : result.scopes) {
-        for (const auto& match : scope.matches) {
-            if (kind != match.kind || !displayed.insert(match.path).second) {
-                continue;
-            }
-            std::cout << "  " << (kind == MatchKind::exactMatch ? "EXACT_MATCH" : "POSSIBLE_VISUAL_MATCH")
-                      << ' ' << quotedPath(match.path.generic_u8string());
-            if (match.distance) {
-                std::cout << "  Hamming distance: " << *match.distance;
-            } else {
-                std::cout << "  " << (match.knownLocation ? "known location" : "newly discovered location");
-            }
-            std::cout << '\n';
+    bool displayed = false;
+    for (const auto& match : result.matches) {
+        if (kind != match.kind) {
+            continue;
         }
+        displayed = true;
+        std::cout << "  " << (kind == MatchKind::exactMatch ? "EXACT_MATCH" : "POSSIBLE_VISUAL_MATCH")
+                  << ' ' << quotedPath(match.path.generic_u8string());
+        if (match.distance) {
+            std::cout << "  Hamming distance: " << *match.distance;
+        } else {
+            std::cout << "  " << (match.knownLocation ? "known location" : "newly discovered location");
+        }
+        std::cout << '\n';
     }
-    if (displayed.empty()) {
+    if (!displayed) {
         std::cout << "  (none)\n";
     }
 }

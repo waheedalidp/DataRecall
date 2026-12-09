@@ -44,6 +44,9 @@ void write(const fs::path& path, const std::string& contents)
 
 int main(int argc, char* argv[])
 {
+#ifdef DATARECALL_REQUIRE_IMAGE_DECODERS
+    CHECK(datarecall::PerceptualHash::decoderAvailable());
+#endif
     CHECK(argc == 2);
     const auto images = fs::path(argv[1]);
     const Fixtures fixtures;
@@ -85,6 +88,44 @@ int main(int argc, char* argv[])
     CHECK(cancelled.scopes[0].status() == MatchKind::unknown && !cancelled.scopes[0].checked);
     request.reference = fixtures.path / "missing";
     CHECK(!engine.find(request).referenceFingerprint);
+
+    write(first / "reference.txt", "abc");
+    request = {first / "reference.txt", {first, first / "nested", first / "."},
+               {first / "." / "known.txt"}, 8};
+    result = engine.find(request);
+    CHECK(result.complete() && result.matches.size() == 2);
+    CHECK(result.scopes[0].matches.size() == 2 && result.scopes[1].matches.size() == 1 &&
+          result.scopes[2].matches.size() == 2);
+    CHECK(result.matches[0].path.filename() == "known.txt" && result.matches[0].knownLocation);
+    CHECK(result.matches[1].path.filename() == "different-name.txt" && !result.matches[1].knownLocation);
+
+#ifdef _WIN32
+    const auto caseAlias = fixtures.path / "FIRST";
+    const auto referenceAlias = caseAlias / "REFERENCE.TXT";
+    if (fs::is_regular_file(referenceAlias)) {
+        request = {referenceAlias, {first, caseAlias, first / "nested"},
+                   {caseAlias / "KNOWN.TXT"}, 8};
+        result = engine.find(request);
+        CHECK(result.complete() && result.matches.size() == 2);
+        CHECK(result.scopes[0].matches.size() == 2 && result.scopes[1].matches.size() == 2);
+        CHECK(result.matches[0].path.filename() == "known.txt" && result.matches[0].knownLocation);
+        CHECK(result.matches[1].path.filename() == "different-name.txt" && !result.matches[1].knownLocation);
+        std::cout << "Windows case aliases preserved inventory and excluded the reference\n";
+    } else {
+        std::cout << "SKIP Windows case alias case on a case-sensitive test directory\n";
+    }
+#endif
+
+    request = {first / "reference.txt", {first}, {first / "known.txt"}, 8};
+    int firstRootPolls = 0;
+    CHECK(engine.find(request, [&] { ++firstRootPolls; return false; }).complete());
+    request.authorizedRoots.push_back(second);
+    int polls = 0;
+    result = engine.find(request, [&] { return ++polls == firstRootPolls; });
+    CHECK(result.interrupted && !result.complete() && result.matches.size() == 2);
+    CHECK(result.scopes[0].complete() && !result.scopes[1].checked &&
+          result.scopes[1].status() == MatchKind::unknown);
+    fs::remove(first / "reference.txt");
 
     std::error_code linkError;
     fs::create_directory_symlink(boundary, first / "outside-link", linkError);
@@ -163,6 +204,30 @@ int main(int argc, char* argv[])
                           << ", distance " << *match.distance << '\n';
             }
         }
+
+        // A live location can change between overlapping observations. Keep both
+        // scope observations while using the exact one in the consolidated list.
+        const auto evolving = fixtures.path / "evolving";
+        fs::create_directory(evolving);
+        const auto candidate = evolving / "copy.jpg";
+        fs::copy_file(images / "compressed.jpg", candidate);
+        request = {images / "reference.png", {evolving}, {}, 8};
+        int firstImageRootPolls = 0;
+        const auto before = engine.find(request, [&] { ++firstImageRootPolls; return false; });
+        CHECK(before.complete() && before.matches.size() == 1 &&
+              before.matches.front().kind == MatchKind::possibleVisualMatch);
+        request.authorizedRoots.push_back(evolving / ".");
+        int imagePolls = 0;
+        result = engine.find(request, [&] {
+            if (++imagePolls == firstImageRootPolls) {
+                fs::copy_file(images / "reference.png", candidate, fs::copy_options::overwrite_existing);
+            }
+            return false;
+        });
+        CHECK(result.complete() && result.matches.size() == 1);
+        CHECK(result.scopes[0].matches.front().kind == MatchKind::possibleVisualMatch);
+        CHECK(result.scopes[1].matches.front().kind == MatchKind::exactMatch);
+        CHECK(result.matches.front().kind == MatchKind::exactMatch && !result.matches.front().distance);
     } else {
         CHECK(matches.size() == 2 && !result.referenceIssues.empty());
         std::cout << "SKIP visual copy assertions because decoding is unavailable\n";

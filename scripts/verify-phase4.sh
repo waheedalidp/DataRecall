@@ -9,17 +9,24 @@ fi
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
 export TMPDIR="$output_dir"
-./scripts/verify-phase3.sh "$output_dir/phase3" "$@"
 flags=(-std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror)
 includes=(-Isrc/core_dsa -Isrc/cryptography -Isrc/file_scanning -Isrc/ghost_copy_detection -Itests/dsa)
 read -r -a libs <<< "$(pkg-config --libs libcrypto)"
 decode=()
-if pkg-config --exists libpng libjpeg; then
+required=()
+if [[ ${DATARECALL_REQUIRE_IMAGE_DECODERS:-0} == 1 ]]; then
+    required=(-DDATARECALL_REQUIRE_IMAGE_DECODERS)
+fi
+if pkg-config --exists 'libpng >= 1.6' libjpeg; then
     read -r -a decode <<< "$(pkg-config --cflags libpng libjpeg)"
     decode+=(-DDATARECALL_PNG_JPEG)
     read -r -a image_libs <<< "$(pkg-config --libs libpng libjpeg)"
     libs+=("${image_libs[@]}")
+elif (( ${#required[@]} )); then
+    printf 'PNG/JPEG decoding is required. Provide libpng and libjpeg-turbo development files.\n' >&2
+    exit 1
 fi
+./scripts/verify-phase3.sh "$output_dir/phase3" "$@"
 g++ "${flags[@]}" "$@" -Isrc/core_dsa -Itests/dsa src/core_dsa/bk_tree.cpp tests/ghost/test_bk_tree.cpp \
     -o "$output_dir/test_bk_tree"
 "$output_dir/test_bk_tree"
@@ -32,7 +39,7 @@ for source in "${sources[@]}"; do
     objects+=("$object")
 done
 for suite in perceptual_hash copy_search; do
-    g++ "${flags[@]}" "$@" "${includes[@]}" "tests/ghost/test_$suite.cpp" "${objects[@]}" \
+    g++ "${flags[@]}" "$@" "${includes[@]}" "${required[@]}" "tests/ghost/test_$suite.cpp" "${objects[@]}" \
         "${libs[@]}" -o "$output_dir/test_$suite"
     fixtures="$PWD/tests/ghost/fixtures"
     (cd -- "$output_dir" && "./test_$suite" "$fixtures")
@@ -56,11 +63,12 @@ with TemporaryDirectory(prefix='ghost-cli-') as sandbox:
     for file in (reference, known, root / 'second' / 'discovered.txt'):
         file.write_bytes(b'abc')
     result = run([argv[1], 'find-copies', reference, root / 'first', root / 'second',
+                  str(root / 'first') + '/.',
                   root / 'missing', '--known', known, '--threshold', '8'],
                  text=True, capture_output=True, timeout=15)
     assert (result.returncode, result.stderr) == (2, ''), result
     assert result.stdout.count('EXACT_MATCH') == 2, result
-    for token in ('known location', 'newly discovered location', 'Authorized locations checked: 3/3',
+    for token in ('known location', 'newly discovered location', 'Authorized locations checked: 4/4',
                   'Possible visual matches', 'UNKNOWN', 'Scan status: INCOMPLETE', 'Elapsed:'):
         assert token in result.stdout, result
     invalid = run([argv[1], 'find-copies', reference, root / 'first', '--threshold', '-1'],
