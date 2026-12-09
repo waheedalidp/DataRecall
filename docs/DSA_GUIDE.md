@@ -131,3 +131,7 @@ auto next = work.removeHighest();  // Contains "urgent-A".
 With `n` active items and capacity `C`, space is **O(C)**, with `C` proportional to the peak item count. Peek, size, and isEmpty are **O(1)**. Insertion is **O(log n)** amortized and **O(n)** when capacity grows. Removal takes **O(log n)** worst-case time and **O(1)** auxiliary space. Capacity is retained between insertions and removals.
 
 **Viva question.** Given a node at array index `i`, how do you find its parent and children? Why is removal logarithmic?
+
+## Phase 3 integration
+
+`FileScanner::scanNext` consumes a preauthorized root from the Queue. The GeneralTree records the observed folder hierarchy. File traversal itself uses an iterative DFS stack of filesystem iterators and guarded directory handles. The HashTable associates each successful SHA-256 fingerprint with relative locations stored in its DoublyLinkedList. Graph and PriorityQueue remain available for future features. See the [file scanner guide](FILE_SCANNER.md) for complexity and examples.

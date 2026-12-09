@@ -14,9 +14,14 @@
 - Register an independent automated test suite per structure and retain the terminal smoke test.
 - Use synthetic data to test data structure behavior and document operation semantics and complexity.
 
-## Requirements for later phases
+## Phase 3 acceptance
 
-- Inspect real files using read-only operations inside explicitly authorized storage roots.
+- Scan only the caller-authorized directory with read-only depth-first traversal. Reject links and junctions and report coverage gaps.
+- Record regular file metadata and fingerprint stable reads using OpenSSL EVP SHA-256. Group equal fingerprints by relative location.
+- Preserve the no-argument welcome screen and register automated synthetic scanner and hashing tests.
+- Handle unreadable entries, filesystem changes and cancellation without reporting them as complete scans.
+
+## Requirements for later phases
 - Communicate with multiple explicitly authorized storage servers and authenticate responses before using them as evidence.
 - Report ghost copies, deletion verification, and resurrection only when backed by observations. Never generate fake verification results.
 - Distinguish **Verified**, **Remaining**, and **Unknown**. Report authorization failures, read errors, unreachable hosts, and other coverage gaps.

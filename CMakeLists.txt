@@ -18,6 +18,35 @@ add_library(datarecall_dsa STATIC
 target_include_directories(datarecall_dsa PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/core_dsa")
 target_compile_features(datarecall_dsa PUBLIC cxx_std_17)
 
+option(DATARECALL_ENABLE_SCANNER "Build the phase 3 scanner when supported" ON)
+if(DATARECALL_ENABLE_SCANNER)
+    find_package(OpenSSL 3.0 QUIET COMPONENTS Crypto)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(CheckIncludeFileCXX)
+        check_include_file_cxx("linux/openat2.h" DATARECALL_HAVE_OPENAT2_HEADER)
+        set(DATARECALL_SCANNER_PLATFORM ${DATARECALL_HAVE_OPENAT2_HEADER})
+    else()
+        set(DATARECALL_SCANNER_PLATFORM ${WIN32})
+    endif()
+    if(OpenSSL_FOUND AND DATARECALL_SCANNER_PLATFORM)
+        add_library(datarecall_scanner STATIC
+            src/cryptography/sha256.cpp
+            src/file_scanning/local_entry.cpp
+            src/file_scanning/file_scanner.cpp
+        )
+        target_include_directories(datarecall_scanner PUBLIC src/file_scanning src/cryptography)
+        target_link_libraries(datarecall_scanner PUBLIC datarecall_dsa PRIVATE OpenSSL::Crypto)
+        target_sources(datarecall PRIVATE src/file_scanning/scan_cli.cpp)
+        target_link_libraries(datarecall PRIVATE datarecall_scanner)
+        target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_SCANNER)
+        if(MINGW)
+            target_link_options(datarecall PRIVATE -municode)
+        endif()
+    else()
+        message(WARNING "Scanner disabled. Phase 3 requires Linux openat2 headers or Windows, plus OpenSSL 3 Crypto development files.")
+    endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(
@@ -31,4 +60,18 @@ if(BUILD_TESTING)
         target_link_libraries(test_${structure} PRIVATE datarecall_dsa)
         add_test(NAME datarecall.dsa.${structure} COMMAND test_${structure})
     endforeach()
+    if(TARGET datarecall_scanner)
+        foreach(suite IN ITEMS sha256 file_scanner)
+            add_executable(test_${suite} tests/scanner/test_${suite}.cpp)
+            target_include_directories(test_${suite} PRIVATE tests/dsa)
+            target_link_libraries(test_${suite} PRIVATE datarecall_scanner)
+            add_test(NAME datarecall.scanner.${suite} COMMAND test_${suite})
+        endforeach()
+        add_test(NAME datarecall.scanner.cli
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
+                "-DFIXTURE_DIR=${CMAKE_CURRENT_BINARY_DIR}/scanner-cli-fixtures"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scanner/cli_test.cmake"
+        )
+    endif()
 endif()

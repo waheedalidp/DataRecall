@@ -1,0 +1,58 @@
+name: Phase 3 build and test
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and run CTest
+        run: |
+          pkg-config --modversion libcrypto
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
+          cmake --build build --parallel
+          cmake --build build --target test_file_scanner
+          ctest --test-dir build --output-on-failure
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          ./scripts/verify-phase3.sh build/sanitized -g -O1 -fsanitize=address,undefined \
+            -fno-omit-frame-pointer -fno-pie -no-pie
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and run CTest
+        shell: pwsh
+        run: |
+          $roots = @($env:OPENSSL_ROOT_DIR, 'C:/Program Files/OpenSSL-Win64', 'C:/Program Files/OpenSSL')
+          $openssl = Get-Command openssl -ErrorAction SilentlyContinue
+          if ($openssl) {
+            $roots += Split-Path (Split-Path $openssl.Source -Parent) -Parent
+          }
+          $root = $roots | Where-Object { $_ -and (Test-Path "$_/include/openssl/evp.h") } |
+            Select-Object -First 1
+          if (-not $root) { throw 'The Windows image has no preinstalled OpenSSL development files.' }
+          $env:PATH = "$root/bin;$env:PATH"
+          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --config Debug --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --config Debug --target test_file_scanner
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Debug --verbose --output-on-failure
