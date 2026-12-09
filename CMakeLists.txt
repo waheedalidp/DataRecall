@@ -55,9 +55,10 @@ if(TARGET datarecall_scanner)
         src/ghost_copy_detection/copy_search.cpp
         src/ghost_copy_detection/image_decode.cpp
         src/ghost_copy_detection/perceptual_hash.cpp
+        src/ghost_copy_detection/reference_record.cpp
     )
     target_include_directories(datarecall_ghost PUBLIC src/ghost_copy_detection)
-    target_link_libraries(datarecall_ghost PUBLIC datarecall_scanner)
+    target_link_libraries(datarecall_ghost PUBLIC datarecall_scanner PRIVATE OpenSSL::Crypto)
     if(WIN32 AND MSVC)
         set(DATARECALL_IMAGE_DECODERS ON)
         target_compile_definitions(datarecall_ghost PRIVATE DATARECALL_WIC)
@@ -76,6 +77,12 @@ if(TARGET datarecall_scanner)
     target_sources(datarecall PRIVATE src/ghost_copy_detection/ghost_cli.cpp)
     target_link_libraries(datarecall PRIVATE datarecall_ghost)
     target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_GHOST_SEARCH)
+    add_library(datarecall_verification STATIC src/deletion_verification/deletion_verifier.cpp)
+    target_include_directories(datarecall_verification PUBLIC src/deletion_verification)
+    target_link_libraries(datarecall_verification PUBLIC datarecall_ghost)
+    target_sources(datarecall PRIVATE src/deletion_verification/verification_cli.cpp)
+    target_link_libraries(datarecall PRIVATE datarecall_verification)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_VERIFICATION)
 endif()
 
 if(DATARECALL_REQUIRE_IMAGE_DECODERS AND NOT DATARECALL_IMAGE_DECODERS)
@@ -132,5 +139,22 @@ if(BUILD_TESTING)
                 "-DFIXTURE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ghost-cli-fixtures"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/cli_test.cmake"
         )
+    endif()
+    if(TARGET datarecall_verification)
+        foreach(suite IN ITEMS reference_record deletion_verifier)
+            add_executable(test_${suite} tests/verification/test_${suite}.cpp)
+            target_include_directories(test_${suite} PRIVATE tests/dsa)
+            target_link_libraries(test_${suite} PRIVATE datarecall_verification)
+            if(DATARECALL_REQUIRE_IMAGE_DECODERS)
+                target_compile_definitions(test_${suite} PRIVATE DATARECALL_REQUIRE_IMAGE_DECODERS)
+            endif()
+            add_test(NAME datarecall.verification.${suite}
+                COMMAND test_${suite} "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures")
+        endforeach()
+        add_test(NAME datarecall.verification.cli
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
+                "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/verification/cli_test.cmake")
     endif()
 endif()

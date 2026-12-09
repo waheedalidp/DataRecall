@@ -12,6 +12,7 @@ export TMPDIR="$output_dir"
 flags=(-std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror)
 includes=(-Isrc/core_dsa -Isrc/cryptography -Isrc/file_scanning -Isrc/ghost_copy_detection -Itests/dsa)
 read -r -a libs <<< "$(pkg-config --libs libcrypto)"
+read -r -a crypto_flags <<< "$(pkg-config --cflags libcrypto)"
 decode=()
 required=()
 if [[ ${DATARECALL_REQUIRE_IMAGE_DECODERS:-0} == 1 ]]; then
@@ -32,10 +33,10 @@ g++ "${flags[@]}" "$@" -Isrc/core_dsa -Itests/dsa src/core_dsa/bk_tree.cpp tests
 "$output_dir/test_bk_tree"
 printf 'PASS bk_tree\n'
 objects=("$output_dir/phase3/baseline/"*.o "$output_dir/phase3/"*.o)
-sources=(src/core_dsa/bk_tree.cpp src/ghost_copy_detection/{copy_search,image_decode,perceptual_hash}.cpp)
+sources=(src/core_dsa/bk_tree.cpp src/ghost_copy_detection/{copy_search,image_decode,perceptual_hash,reference_record}.cpp)
 for source in "${sources[@]}"; do
     object="$output_dir/$(basename -- "${source%.cpp}").o"
-    g++ "${flags[@]}" "$@" "${includes[@]}" "${decode[@]}" -c "$source" -o "$object"
+    g++ "${flags[@]}" "$@" "${includes[@]}" "${crypto_flags[@]}" "${decode[@]}" -c "$source" -o "$object"
     objects+=("$object")
 done
 for suite in perceptual_hash copy_search; do

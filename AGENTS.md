@@ -1,6 +1,6 @@
 # DataRecall development rules
 
-- Work only on the phase the user authorizes. Phase 4 covers caller-authorized ghost copy detection and local image fingerprinting. Preserve Phase 1 through Phase 3 functionality and tests. Begin Phase 5 only when instructed.
+- Work only on the phase the user authorizes. Phase 5 covers saved fingerprints and read-only deletion verification. Preserve Phase 1 through Phase 4 functionality and tests. Begin Phase 6 only when instructed.
 - Use standard C++17 and CMake. Support Windows and Linux where practical, and document platform-specific assumptions.
 - Follow object-oriented design for components with state or behavior. Put class declarations in headers and implementations in source files.
 - Implement the core data structures manually as classes in the appropriate later phases. Document their invariants and time and space complexity.
@@ -10,4 +10,4 @@
 - Distinguish **Verified**, **Remaining**, and **Unknown** in storage results. Record scope, time, and evidence, and report incomplete checks as **Unknown** unless there is positive evidence of a remaining copy.
 - Document important architectural decisions and keep the scope and roadmap accurate.
 - Keep dependencies to a minimum. Obtain permission before installing software and keep edits within the project workspace.
-- Use generated synthetic files during development and testing. Keep file contents, private paths, fingerprints, and scan logs out of Git history and external services.
+- Use generated synthetic files during development and testing. Keep file contents, private paths, saved reference records, fingerprints, and scan logs out of Git history and external services.

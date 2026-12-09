@@ -22,6 +22,10 @@ See the [file scanner guide](FILE_SCANNER.md) for path boundaries, operation det
 
 The optional scanner build includes `datarecall_ghost`. A search uses the Phase 3 read-only guards for the reference and each authorized root. The SHA-256 chunk visitor can capture selected, bounded bytes from the same observation, releasing them to the image decoder only after the stability checks. The custom HashTable supplies exact locations. The BK-tree indexes supported non-exact image candidates by 64-bit Hamming distance. The result keeps matches independent of scope issues and consults a caller-supplied inventory to mark exact matches as known or newly discovered. See the [ghost copy guide](GHOST_COPY_DETECTION.md).
 
+## Phase 5 saved fingerprints and verification
+
+Guarded file registration captures a bounded, versioned reference record and creates its output exclusively. The copy engine accepts either a live file or a saved record. Saved mode compares fingerprints without requiring the original path. The verification module registers distinct scopes and applies state precedence separately to each scope and to the overall findings. Its percentage measures the share of registered scopes verified absent under the requested policy. See the [deletion verification guide](DELETION_VERIFICATION.md).
+
 ## Module boundaries
 
 | Directory | Responsibility |
