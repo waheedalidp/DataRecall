@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sha256.hpp"
+#include "reference_record.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -11,6 +12,13 @@
 namespace datarecall {
 
 enum class MatchKind { exactMatch, possibleVisualMatch, noMatchObserved, unknown };
+enum class VerificationPolicy { exactOnly, exactAndVisual };
+
+std::filesystem::path copyLocationKey(const std::filesystem::path& path);
+class CopyLocationLess {
+public:
+    bool operator()(const std::filesystem::path& first, const std::filesystem::path& second) const;
+};
 
 class CopyMatch {
 public:
@@ -30,6 +38,10 @@ class CopyScope {
 public:
     std::filesystem::path root;
     bool checked = false;
+    std::optional<std::chrono::system_clock::time_point> startedAt;
+    std::optional<std::chrono::system_clock::time_point> completedAt;
+    std::size_t observedFiles = 0;
+    std::size_t fingerprintedFiles = 0;
     std::vector<CopyMatch> matches;
     std::vector<CopyIssue> issues;
     bool complete() const noexcept;
@@ -56,9 +68,20 @@ public:
     unsigned threshold = 8;
 };
 
+class SavedCopySearchRequest {
+public:
+    const ReferenceRecord& reference;
+    std::vector<std::filesystem::path> authorizedRoots;
+    std::vector<std::filesystem::path> knownLocations;
+    VerificationPolicy policy = VerificationPolicy::exactOnly;
+    unsigned threshold = 8;
+};
+
 class CopySearch {
 public:
     CopySearchResult find(const CopySearchRequest& request, const CancelCheck& cancelled = {}) const;
+    CopySearchResult find(const SavedCopySearchRequest& request,
+                          const CancelCheck& cancelled = {}) const;
 };
 
 }  // namespace datarecall

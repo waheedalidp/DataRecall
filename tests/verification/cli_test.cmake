@@ -1,0 +1,28 @@
+string(RANDOM LENGTH 24 ALPHABET 0123456789abcdef nonce)
+set(sandbox "${FIXTURE_BASE}/phase5-cli-${nonce}")
+if(EXISTS "${sandbox}")
+    message(FATAL_ERROR "Synthetic verification fixture path already exists")
+endif()
+file(MAKE_DIRECTORY "${sandbox}/source" "${sandbox}/copies" "${sandbox}/empty")
+file(WRITE "${sandbox}/source/original.txt" "abc")
+file(WRITE "${sandbox}/copies/renamed.txt" "abc")
+
+function(check_cli status pattern)
+    execute_process(COMMAND "${DATARECALL_EXECUTABLE}" ${ARGN}
+        RESULT_VARIABLE actual OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 15)
+    if(NOT actual STREQUAL status OR NOT "${output}${error}" MATCHES "${pattern}")
+        message(FATAL_ERROR "Verification CLI result differed from expected status ${status} and pattern ${pattern}")
+    endif()
+endfunction()
+
+check_cli(0 "Record saved" register "${sandbox}/source/original.txt" --out "${sandbox}/saved.drr")
+check_cli(1 "Cannot create reference record" register "${sandbox}/source/original.txt" --out "${sandbox}/saved.drr")
+file(REMOVE "${sandbox}/source/original.txt")
+check_cli(3 "Verification state: REMAINING" verify "${sandbox}/saved.drr" "${sandbox}/source" "${sandbox}/copies")
+check_cli(3 "newly discovered" verify "${sandbox}/saved.drr" "${sandbox}/copies")
+check_cli(3 "EXACT_MATCH.*known" verify "${sandbox}/saved.drr" "${sandbox}/copies"
+          --known "${sandbox}/copies/renamed.txt")
+check_cli(0 "Verification state: VERIFIED_ABSENT" verify "${sandbox}/saved.drr" "${sandbox}/empty")
+check_cli(2 "Verification state: UNKNOWN" verify "${sandbox}/saved.drr" "${sandbox}/missing")
+check_cli(2 "Verification state: UNKNOWN" verify "${sandbox}/saved.drr" "${sandbox}/empty" --policy visual)
+file(REMOVE_RECURSE "${sandbox}")

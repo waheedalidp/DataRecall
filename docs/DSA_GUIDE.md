@@ -139,3 +139,7 @@ With `n` active items and capacity `C`, space is **O(C)**, with `C` proportional
 ## Phase 4 BK-tree
 
 The manually implemented BK-tree adds an index for 64-bit perceptual fingerprints. A node stores one fingerprint, its distinct locations, and distance-labeled child edges. Insertion follows the edge for the computed distance. Searching uses that distance and the triangle inequality to prune irrelevant branches. A wide threshold can still visit every node. Results are sorted so repeated queries are deterministic. The Phase 3 HashTable and DoublyLinkedList remain the exact-match index. See the [ghost copy guide](GHOST_COPY_DETECTION.md) for complexity and measured benchmarks.
+
+## Phase 5 verification
+
+Saved-mode searches reuse the exact HashTable and DoublyLinkedList and the visual BKTree. GeneralTree and DFS remain responsible for filesystem traversal. Each registered scope retains its own evidence. The verifier counts distinct registered directories independently of consolidated matching file locations. See the [deletion verification guide](DELETION_VERIFICATION.md) for complexity and scope semantics.

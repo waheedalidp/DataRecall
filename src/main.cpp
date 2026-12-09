@@ -9,6 +9,9 @@
 #ifdef DATARECALL_HAS_GHOST_SEARCH
 #include "ghost_cli.hpp"
 #endif
+#ifdef DATARECALL_HAS_VERIFICATION
+#include "verification_cli.hpp"
+#endif
 
 namespace {
 
@@ -41,14 +44,24 @@ int main(int argc, char* argv[])
     }
 #ifdef DATARECALL_HAS_SCANNER
 #ifdef _WIN32
-    const bool scanCommand = std::wstring_view(argv[1]) == L"scan";
+    const std::wstring_view command(argv[1]);
+    const bool scanCommand = command == L"scan";
 #ifdef DATARECALL_HAS_GHOST_SEARCH
-    const bool findCommand = std::wstring_view(argv[1]) == L"find-copies";
+    const bool findCommand = command == L"find-copies";
+#endif
+#ifdef DATARECALL_HAS_VERIFICATION
+    const bool registerCommand = command == L"register";
+    const bool verifyCommand = command == L"verify";
 #endif
 #else
-    const bool scanCommand = std::string_view(argv[1]) == "scan";
+    const std::string_view command(argv[1]);
+    const bool scanCommand = command == "scan";
 #ifdef DATARECALL_HAS_GHOST_SEARCH
-    const bool findCommand = std::string_view(argv[1]) == "find-copies";
+    const bool findCommand = command == "find-copies";
+#endif
+#ifdef DATARECALL_HAS_VERIFICATION
+    const bool registerCommand = command == "register";
+    const bool verifyCommand = command == "verify";
 #endif
 #endif
     try {
@@ -60,13 +73,25 @@ int main(int argc, char* argv[])
             return datarecall::runFindCopies({argv + 2, argv + argc});
         }
 #endif
+#ifdef DATARECALL_HAS_VERIFICATION
+        if (registerCommand) {
+            return datarecall::runRegister({argv + 2, argv + argc});
+        }
+        if (verifyCommand) {
+            return datarecall::runVerify({argv + 2, argv + argc});
+        }
+#endif
     } catch (const std::exception& error) {
-        std::cerr << "Scan failed: " << error.what() << '\n';
+        std::cerr << "DataRecall: " << error.what() << '\n';
         return EXIT_FAILURE;
     }
     std::cerr << "Usage: datarecall scan PATH\n";
 #ifdef DATARECALL_HAS_GHOST_SEARCH
     std::cerr << "       datarecall find-copies REFERENCE_FILE AUTHORIZED_DIRECTORY [DIRECTORY ...]\n";
+#endif
+#ifdef DATARECALL_HAS_VERIFICATION
+    std::cerr << "       datarecall register FILE --out RECORD.drr\n"
+              << "       datarecall verify RECORD.drr DIRECTORY [DIRECTORY ...]\n";
 #endif
 #else
     static_cast<void>(argv);

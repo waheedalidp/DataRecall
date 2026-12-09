@@ -2,7 +2,7 @@
 
 **Deleted Doesn't Always Mean Gone.**
 
-DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG.
+DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG. Phase 5 saves local reference fingerprints and verifies explicitly authorized scopes even after the original is gone.
 
 ## Prerequisites
 
@@ -67,6 +67,17 @@ Supply only authorized paths. Repeat `--known PATH` for more inventory locations
 
 Set `-DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` when configuring CMake to require PNG and JPEG support. Both CI platforms require it. The Linux fallback has the equivalent `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase4.sh` command.
 
+### Phase 5 registration and deletion verification
+
+```sh
+./build/datarecall register "approved/original.png" --out "private/reference.drr" --visual
+./build/datarecall verify "private/reference.drr" "approved/archive" "approved/second-folder" --policy visual
+```
+
+The output record must be a new `.drr` path. Exact-only verification is the default. The visual policy requires usable perceptual evidence and reports unresolved candidates as unknown. The percentage counts distinct registered directory scopes verified absent under the selected policy.
+
+Run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase5.sh` for the Linux GCC fallback with image decoding enabled.
+
 ### Expected terminal output without arguments
 
 ```text
@@ -82,6 +93,7 @@ Welcome to DataRecall.
 - [Data structures guide](docs/DSA_GUIDE.md)
 - [Ghost copies and perceptual hashing](docs/GHOST_COPY_DETECTION.md)
 - [File scanner and fingerprinting](docs/FILE_SCANNER.md)
+- [Saved references and deletion verification](docs/DELETION_VERIFICATION.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Development rules](AGENTS.md)
