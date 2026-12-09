@@ -66,6 +66,8 @@ public:
     bool interrupted = false;
 
     bool complete() const noexcept;
+    std::optional<DirectoryIdentity> directoryIdentity;
+    bool directoryIdentityAmbiguous = false;
     const dsa::GeneralTree& hierarchy() const noexcept;
     const dsa::HashTable& fingerprintIndex() const noexcept;
     const std::vector<std::string>& distinctFingerprints() const noexcept;

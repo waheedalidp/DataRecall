@@ -26,6 +26,10 @@ The optional scanner build includes `datarecall_ghost`. A search uses the Phase 
 
 Guarded file registration captures a bounded, versioned reference record and creates its output exclusively. The copy engine accepts either a live file or a saved record. Saved mode compares fingerprints without requiring the original path. The verification module registers distinct scopes and applies state precedence separately to each scope and to the overall findings. Its percentage measures the share of registered scopes verified absent under the requested policy. See the [deletion verification guide](DELETION_VERIFICATION.md).
 
+## Phase 6 observation history
+
+The scanner passes guarded directory identity through copy and verification evidence. The history engine derives stable configuration keys and assesses earlier comparable observations. `ObservationStore` separates the timeline from local storage. The file implementation validates bounded snapshots and publishes append transactions under a sibling lock. See the [resurrection guide](RESURRECTION_DETECTION.md).
+
 ## Module boundaries
 
 | Directory | Responsibility |
@@ -35,7 +39,7 @@ Guarded file registration captures a bounded, versioned reference record and cre
 | `src/cryptography/` | Content fingerprints from a reviewed cryptographic implementation. |
 | `src/ghost_copy_detection/` | Report exact copies, known locations, and possible visual matches within caller-authorized scopes. |
 | `src/deletion_verification/` | Evaluate evidence against the requested deletion scope and assign a storage state. |
-| `src/resurrection_detection/` | Compare historical and current observations for the same file identity and storage scope. |
+| `src/resurrection_detection/` | Persist authorized observations and classify comparable exact or visual reappearances. |
 | `src/networking/` | Communicate with explicitly authorized, authenticated storage servers. |
 | `src/database/` | Persist scoped observations and the history needed for later comparisons. |
 | `src/frontend/` | Present evidence, storage states, and coverage gaps to the user. |

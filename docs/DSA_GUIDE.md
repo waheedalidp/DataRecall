@@ -143,3 +143,7 @@ The manually implemented BK-tree adds an index for 64-bit perceptual fingerprint
 ## Phase 5 verification
 
 Saved-mode searches reuse the exact HashTable and DoublyLinkedList and the visual BKTree. GeneralTree and DFS remain responsible for filesystem traversal. Each registered scope retains its own evidence. The verifier counts distinct registered directories independently of consolidated matching file locations. See the [deletion verification guide](DELETION_VERIFICATION.md) for complexity and scope semantics.
+
+## Phase 6 observation timelines
+
+Custom HashTables validate observation IDs and index observations by saved reference and scope. Their DoublyLinkedLists preserve chronological positions and allow reverse traversal for comparisons. The existing scanner and image indexes supply exact and visual evidence. See the [resurrection guide](RESURRECTION_DETECTION.md) for lookup and persistence complexity.

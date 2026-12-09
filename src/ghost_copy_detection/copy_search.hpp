@@ -2,6 +2,7 @@
 
 #include "sha256.hpp"
 #include "reference_record.hpp"
+#include "file_metadata.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -42,6 +43,9 @@ public:
     std::optional<std::chrono::system_clock::time_point> completedAt;
     std::size_t observedFiles = 0;
     std::size_t fingerprintedFiles = 0;
+    std::optional<DirectoryIdentity> directoryIdentity;
+    bool identityAmbiguous = false;
+    bool interrupted = false;
     std::vector<CopyMatch> matches;
     std::vector<CopyIssue> issues;
     bool complete() const noexcept;

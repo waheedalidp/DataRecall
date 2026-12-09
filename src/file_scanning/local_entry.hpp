@@ -18,6 +18,7 @@ public:
     std::uintmax_t size = 0;
     FileTimestamp modified;
     FileTimestamp changed;
+    std::optional<FileTimestamp> birth;
 
     bool sameIdentity(const EntryMetadata& other) const noexcept;
     bool sameObservation(const EntryMetadata& other) const noexcept;

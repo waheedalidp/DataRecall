@@ -116,53 +116,63 @@ int runRegister(const std::vector<fs::path>& arguments)
     return std::cout ? 0 : 1;
 }
 
-int runVerify(const std::vector<fs::path>& arguments)
+std::optional<VerificationArguments> parseVerificationArguments(
+    const std::vector<fs::path>& arguments, bool requireHistory)
 {
     if (arguments.empty()) {
-        return verifyUsage();
+        return std::nullopt;
     }
-    std::vector<fs::path> roots;
-    std::vector<fs::path> known;
-    auto policy = VerificationPolicy::exactOnly;
-    unsigned threshold = 8;
+    VerificationArguments parsedArguments;
     bool pathsOnly = false;
     for (std::size_t index = 1; index < arguments.size(); ++index) {
         const auto& option = arguments[index];
         if (!pathsOnly && option == "--") {
             pathsOnly = true;
+        } else if (!pathsOnly && requireHistory && option == "--history" &&
+                   !parsedArguments.history && index + 1 < arguments.size()) {
+            parsedArguments.history = arguments[++index];
         } else if (!pathsOnly && option == "--policy" && index + 1 < arguments.size()) {
             const auto& value = arguments[++index];
             if (value == "exact") {
-                policy = VerificationPolicy::exactOnly;
+                parsedArguments.policy = VerificationPolicy::exactOnly;
             } else if (value == "visual") {
-                policy = VerificationPolicy::exactAndVisual;
+                parsedArguments.policy = VerificationPolicy::exactAndVisual;
             } else {
-                return verifyUsage();
+                return std::nullopt;
             }
         } else if (!pathsOnly && option == "--known" && index + 1 < arguments.size()) {
-            known.push_back(arguments[++index]);
+            parsedArguments.known.push_back(arguments[++index]);
         } else if (!pathsOnly && option == "--threshold" && index + 1 < arguments.size()) {
             const auto value = arguments[++index].generic_u8string();
             const auto end = value.data() + value.size();
-            const auto parsed = std::from_chars(value.data(), end, threshold);
-            if (parsed.ec != std::errc{} || parsed.ptr != end || threshold > 64) {
-                return verifyUsage();
+            const auto parsed = std::from_chars(value.data(), end, parsedArguments.threshold);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || parsedArguments.threshold > 64) {
+                return std::nullopt;
             }
         } else {
             const auto value = option.generic_u8string();
             if (value.empty() || (!pathsOnly && value.front() == '-')) {
-                return verifyUsage();
+                return std::nullopt;
             }
-            roots.push_back(option);
+            parsedArguments.roots.push_back(option);
         }
     }
-    if (roots.empty()) {
+    if (parsedArguments.roots.empty() || (requireHistory && !parsedArguments.history)) {
+        return std::nullopt;
+    }
+    return parsedArguments;
+}
+
+int runVerify(const std::vector<fs::path>& arguments)
+{
+    auto options = parseVerificationArguments(arguments);
+    if (!options) {
         return verifyUsage();
     }
     const auto reference = loadReferenceRecord(arguments.front());
     const CliCancellation cancellation;
-    const auto report = DeletionVerifier{}.verify({reference, std::move(roots), std::move(known),
-                                                    policy, threshold},
+    const auto report = DeletionVerifier{}.verify({reference, std::move(options->roots), std::move(options->known),
+                                                    options->policy, options->threshold},
                                                    [&] { return cancellation.requested(); });
     std::cout << "Verification state: " << stateName(report.state)
               << "\nPolicy: " << policyName(report.policy)

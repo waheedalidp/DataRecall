@@ -12,6 +12,9 @@
 #ifdef DATARECALL_HAS_VERIFICATION
 #include "verification_cli.hpp"
 #endif
+#ifdef DATARECALL_HAS_HISTORY
+#include "history_cli.hpp"
+#endif
 
 namespace {
 
@@ -53,6 +56,11 @@ int main(int argc, char* argv[])
     const bool registerCommand = command == L"register";
     const bool verifyCommand = command == L"verify";
 #endif
+#ifdef DATARECALL_HAS_HISTORY
+    const bool observeCommand = command == L"observe";
+    const bool historyCommand = command == L"history";
+    const bool eventsCommand = command == L"events";
+#endif
 #else
     const std::string_view command(argv[1]);
     const bool scanCommand = command == "scan";
@@ -62,6 +70,11 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_VERIFICATION
     const bool registerCommand = command == "register";
     const bool verifyCommand = command == "verify";
+#endif
+#ifdef DATARECALL_HAS_HISTORY
+    const bool observeCommand = command == "observe";
+    const bool historyCommand = command == "history";
+    const bool eventsCommand = command == "events";
 #endif
 #endif
     try {
@@ -81,6 +94,12 @@ int main(int argc, char* argv[])
             return datarecall::runVerify({argv + 2, argv + argc});
         }
 #endif
+#ifdef DATARECALL_HAS_HISTORY
+        if (observeCommand || historyCommand || eventsCommand) {
+            return datarecall::runHistoryCommand(observeCommand ? "observe" : historyCommand ? "history" : "events",
+                                                {argv + 2, argv + argc});
+        }
+#endif
     } catch (const std::exception& error) {
         std::cerr << "DataRecall: " << error.what() << '\n';
         return EXIT_FAILURE;
@@ -92,6 +111,10 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_VERIFICATION
     std::cerr << "       datarecall register FILE --out RECORD.drr\n"
               << "       datarecall verify RECORD.drr DIRECTORY [DIRECTORY ...]\n";
+#endif
+#ifdef DATARECALL_HAS_HISTORY
+    std::cerr << "       datarecall observe RECORD.drr DIRECTORY [DIRECTORY ...] --history HISTORY.drh\n"
+              << "       datarecall history|events HISTORY.drh\n";
 #endif
 #else
     static_cast<void>(argv);
