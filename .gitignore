@@ -11,3 +11,6 @@
 /datarecall.exe
 /.vs/
 *.[dD][rR][rR]
+*.[dD][rR][hH]
+*.[dD][rR][hH].lock
+*.[dD][rR][hH].tmp.*

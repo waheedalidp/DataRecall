@@ -177,6 +177,9 @@ EntryMetadata LocalEntry::metadata(std::error_code& error) const
     result.size = (static_cast<std::uint64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
     result.modified = timestamp(basic.LastWriteTime);
     result.changed = timestamp(basic.ChangeTime);
+    if (basic.CreationTime.QuadPart > 0) {
+        result.birth = timestamp(basic.CreationTime);
+    }
     return result;
 }
 
@@ -269,6 +272,14 @@ EntryMetadata LocalEntry::metadata(std::error_code& error) const
                        static_cast<std::int32_t>(info.st_mtim.tv_nsec)};
     result.changed = {static_cast<std::int64_t>(info.st_ctim.tv_sec),
                       static_cast<std::int32_t>(info.st_ctim.tv_nsec)};
+    if (result.type == EntryType::directory) {
+        struct statx details {};
+        if (statx(descriptor_, "", AT_EMPTY_PATH, STATX_BTIME, &details) == 0 &&
+            (details.stx_mask & STATX_BTIME) != 0) {
+            result.birth = FileTimestamp{details.stx_btime.tv_sec,
+                                         static_cast<std::int32_t>(details.stx_btime.tv_nsec)};
+        }
+    }
     return result;
 }
 

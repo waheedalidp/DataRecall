@@ -155,6 +155,7 @@ VerificationReport DeletionVerifier::verify(const SavedCopySearchRequest& reques
     for (std::size_t index = 0; index < registered.size(); ++index) {
         auto evidence = std::move(searched.scopes[index]);
         if (registered[index].ambiguous) {
+            evidence.identityAmbiguous = true;
             evidence.issues.push_back({evidence.root, "Windows scope aliases could not be proven to identify the same directory"});
         }
         std::string explanation;

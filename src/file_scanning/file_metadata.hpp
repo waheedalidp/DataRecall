@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace datarecall {
 
@@ -13,6 +14,18 @@ public:
     bool operator==(const FileTimestamp& other) const noexcept
     {
         return seconds == other.seconds && nanoseconds == other.nanoseconds;
+    }
+};
+
+class DirectoryIdentity {
+public:
+    std::uint64_t device = 0;
+    std::uint64_t object = 0;
+    std::optional<FileTimestamp> birth;
+
+    bool operator==(const DirectoryIdentity& other) const noexcept
+    {
+        return device == other.device && object == other.object && birth == other.birth;
     }
 };
 

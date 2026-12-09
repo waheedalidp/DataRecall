@@ -83,6 +83,15 @@ if(TARGET datarecall_scanner)
     target_sources(datarecall PRIVATE src/deletion_verification/verification_cli.cpp)
     target_link_libraries(datarecall PRIVATE datarecall_verification)
     target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_VERIFICATION)
+    add_library(datarecall_history STATIC
+        src/resurrection_detection/observation_history.cpp
+        src/resurrection_detection/local_observation_store.cpp
+    )
+    target_include_directories(datarecall_history PUBLIC src/resurrection_detection)
+    target_link_libraries(datarecall_history PUBLIC datarecall_verification PRIVATE OpenSSL::Crypto)
+    target_sources(datarecall PRIVATE src/resurrection_detection/history_cli.cpp)
+    target_link_libraries(datarecall PRIVATE datarecall_history)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_HISTORY)
 endif()
 
 if(DATARECALL_REQUIRE_IMAGE_DECODERS AND NOT DATARECALL_IMAGE_DECODERS)
@@ -156,5 +165,18 @@ if(BUILD_TESTING)
                 "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
                 "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/verification/cli_test.cmake")
+    endif()
+    if(TARGET datarecall_history)
+        foreach(suite IN ITEMS observation_history local_observation_store)
+            add_executable(test_${suite} tests/history/test_${suite}.cpp)
+            target_include_directories(test_${suite} PRIVATE tests/dsa tests/verification)
+            target_link_libraries(test_${suite} PRIVATE datarecall_history)
+            add_test(NAME datarecall.history.${suite} COMMAND test_${suite})
+        endforeach()
+        add_test(NAME datarecall.history.cli
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
+                "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/history/cli_test.cmake")
     endif()
 endif()

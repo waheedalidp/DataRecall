@@ -55,9 +55,9 @@ For `B` bytes read, SHA-256 takes **O(B)** time and a fixed streaming buffer. Vi
 
 Use the CMake instructions in the README. Run `ctest --test-dir build --output-on-failure`. On Linux without CMake use `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase5.sh` and use `./build/phase5/datarecall` for the examples. On Windows with a Visual Studio Release build, use `.\build\Release\datarecall.exe`.
 
-## Proposed observation history for Phase 6
+## Observation history
 
-A future history interface can accept an immutable observation containing the reference ID, a stable caller-assigned scope key, authorized scope configuration, policy and algorithm versions, start and completion times, state, exact matching locations, visual candidates, and coverage gaps. Save the observation after verification completes or is marked interrupted. Compare chronologically ordered observations only when their scope and policy are comparable. An earlier complete `VERIFIED_ABSENT` and a later exact `REMAINING` observation can support reappearance. An earlier `UNKNOWN` cannot establish that transition. Phase 5 only produces the observations for this future interface.
+Phase 6 persists verification evidence with guarded scope identity for historical comparisons. See the [resurrection detection guide](RESURRECTION_DETECTION.md).
 
 ## Viva questions
 

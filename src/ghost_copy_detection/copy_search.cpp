@@ -106,6 +106,7 @@ void scanCopies(const std::vector<fs::path>& authorizedRoots,
         scope.root = root;
         if (result.interrupted || (cancelled && cancelled())) {
             result.interrupted = true;
+            scope.interrupted = true;
             scope.issues.push_back({root, "Location not checked because the search was interrupted"});
         } else if (!result.referenceFingerprint) {
             scope.issues.push_back({root, "Location not checked because the reference is unavailable"});
@@ -133,6 +134,9 @@ void scanCopies(const std::vector<fs::path>& authorizedRoots,
             scope.root = scanned.root;
             scope.observedFiles = scanned.files.size();
             scope.fingerprintedFiles = scanned.fingerprinted;
+            scope.directoryIdentity = scanned.directoryIdentity;
+            scope.identityAmbiguous = scanned.directoryIdentityAmbiguous;
+            scope.interrupted = scanned.interrupted;
             result.interrupted = scanned.interrupted;
 #ifdef _WIN32
             if (!excludedPath) {
@@ -141,6 +145,7 @@ void scanCopies(const std::vector<fs::path>& authorizedRoots,
                     relative.make_preferred();
                     const auto [existing, inserted] = observedNames.insert(relative);
                     if (!inserted && *existing != relative) {
+                        scope.identityAmbiguous = true;
                         scope.issues.push_back({scanned.root / relative,
                                                "Case-distinct names make Windows location evidence ambiguous"});
                     }

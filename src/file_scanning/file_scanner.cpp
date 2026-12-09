@@ -56,6 +56,13 @@ void finishDirectory(ScanResult& result, const std::vector<DirectoryFrame>& stac
         ? LocalEntry::openRoot(result.root, error)
         : stack[stack.size() - 2].entry.openChild(directory.relative.filename(), error);
     const auto after = error ? EntryMetadata{} : current.metadata(error);
+    if (stack.size() == 1 && !error) {
+        if (!directory.before.sameIdentity(after) || !(directory.before.birth == after.birth)) {
+            result.directoryIdentityAmbiguous = true;
+        } else if (after.identity != 0) {
+            result.directoryIdentity = DirectoryIdentity{after.device, after.identity, after.birth};
+        }
+    }
     if (error || !directory.before.sameObservation(after)) {
         report(result, directory.relative, "Directory changed or became inaccessible during scan",
                error);
@@ -346,6 +353,10 @@ void FileScanner::scanRoot(ScanResult& result, const CancelCheck& cancelled,
         }
     }
     if (result.interrupted) {
+        if (!stack.empty()) {
+            stack.resize(1);
+            finishDirectory(result, stack);
+        }
         report(result, {}, "Scan interrupted before the remaining entries could be visited");
     }
 }

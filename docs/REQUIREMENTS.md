@@ -35,6 +35,12 @@
 - Report remaining, unknown or verified-absent states and a percentage scoped to distinct registered directories.
 - Create records exclusively and keep scanning read-only.
 
+## Phase 6 acceptance
+
+- Record manually initiated scoped verification with stable scope configuration, guarded identity, policy, time window, and matching evidence.
+- Compare chronological compatible observations, retain gaps, and report reappearance episodes without duplicate alerts for an existing copy.
+- Persist bounded local history with validation, locking and atomic protection against interrupted writes.
+
 ## Requirements for later phases
 - Communicate with multiple explicitly authorized storage servers and authenticate responses before using them as evidence.
 - Report ghost copies, deletion verification, and resurrection only when backed by observations. Never generate fake verification results.
