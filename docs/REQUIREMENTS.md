@@ -21,6 +21,13 @@
 - Preserve the no-argument welcome screen and register automated synthetic scanner and hashing tests.
 - Handle unreadable entries, filesystem changes and cancellation without reporting them as complete scans.
 
+## Phase 4 acceptance
+
+- Compare an explicitly authorized reference with one or more authorized roots using SHA-256.
+- Classify an exact match as newly discovered only when its location is absent from the known-location inventory.
+- Use local bounded PNG and JPEG decoding, a 64-bit DCT fingerprint, and a custom BK-tree for possible visual matches.
+- Report evidence gaps independently of positive matches. Keep the Phase 3 read-only boundaries and use synthetic fixtures for development and tests.
+
 ## Requirements for later phases
 - Communicate with multiple explicitly authorized storage servers and authenticate responses before using them as evidence.
 - Report ghost copies, deletion verification, and resurrection only when backed by observations. Never generate fake verification results.

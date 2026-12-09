@@ -2,7 +2,7 @@
 
 **Deleted Doesn't Always Mean Gone.**
 
-DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints.
+DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG.
 
 ## Prerequisites
 
@@ -57,6 +57,16 @@ printf abc > build/example/nested/copy.bin
 
 The fallback uses Bash, GCC, Python 3, pkg-config, and OpenSSL 3 development files. For a CMake build, substitute `./build/datarecall` or `.\build\Release\datarecall.exe` on Windows. Supply only a directory you authorize. A missing or unreadable path produces an incomplete result, and fingerprints are shown only for successful reads. Keep scan output private.
 
+### Phase 4 copy search
+
+```sh
+./build/datarecall find-copies "reference.png" "copies" "archive" --known "copies/registered.png" --threshold 8
+```
+
+Supply only authorized paths. Repeat `--known PATH` for more inventory locations. Exact matches and possible visual matches appear in separate lists. Windows MSVC uses WIC from the Windows SDK. On Linux install libpng and libjpeg-turbo development files if authorized to enable image matching. Exact matching remains available in scanner builds without image development dependencies. Run `./scripts/verify-phase4.sh` for the Linux fallback and `./build/phase4/datarecall` for its executable.
+
+Set `-DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` when configuring CMake to require PNG and JPEG support. Both CI platforms require it. The Linux fallback has the equivalent `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase4.sh` command.
+
 ### Expected terminal output without arguments
 
 ```text
@@ -70,6 +80,7 @@ Welcome to DataRecall.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Data structures guide](docs/DSA_GUIDE.md)
+- [Ghost copies and perceptual hashing](docs/GHOST_COPY_DETECTION.md)
 - [File scanner and fingerprinting](docs/FILE_SCANNER.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Roadmap](docs/ROADMAP.md)

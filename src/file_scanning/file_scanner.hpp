@@ -31,6 +31,29 @@ public:
     std::string message;
 };
 
+class CapturePolicy {
+public:
+    std::size_t maxBytes = 0;
+    std::function<bool(const std::filesystem::path&, std::string_view)> select;
+};
+
+class CapturedBytes {
+public:
+    bool selected = false;
+    bool overLimit = false;
+    std::vector<unsigned char> data;
+};
+
+class FileObservation {
+public:
+    std::optional<FileRecord> file;
+    CapturedBytes bytes;
+    std::string error;
+    bool interrupted = false;
+};
+
+using FileVisitor = std::function<void(const FileRecord&, const CapturedBytes&)>;
+
 class ScanResult {
 public:
     std::filesystem::path root;
@@ -57,13 +80,18 @@ private:
 class FileScanner {
 public:
     ScanResult scan(const std::filesystem::path& authorizedRoot,
-                    const CancelCheck& cancelled = {}) const;
+                    const CancelCheck& cancelled = {}, const CapturePolicy& capture = {},
+                    const FileVisitor& visit = {}) const;
+    FileObservation inspect(const std::filesystem::path& authorizedFile,
+                            const CancelCheck& cancelled = {},
+                            const CapturePolicy& capture = {}) const;
     // Queue payloads are UTF-8 paths already authorized by the caller.
     std::optional<ScanResult> scanNext(dsa::Queue& authorizedRoots,
                                        const CancelCheck& cancelled = {}) const;
 
 private:
-    void scanRoot(ScanResult& result, const CancelCheck& cancelled) const;
+    void scanRoot(ScanResult& result, const CancelCheck& cancelled,
+                  const CapturePolicy& capture, const FileVisitor& visit) const;
 };
 
 }  // namespace datarecall

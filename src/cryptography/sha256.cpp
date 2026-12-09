@@ -10,7 +10,8 @@
 
 namespace datarecall {
 
-Sha256Result Sha256::hash(std::istream& input, const CancelCheck& cancelled)
+Sha256Result Sha256::hash(std::istream& input, const CancelCheck& cancelled,
+                          const ChunkVisitor& visit)
 {
     Sha256Result result;
     std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(),
@@ -48,6 +49,9 @@ Sha256Result Sha256::hash(std::istream& input, const CancelCheck& cancelled)
             return result;
         }
         result.bytesRead += count;
+        if (count && visit) {
+            visit({buffer.data(), count});
+        }
         if (input.eof()) {
             break;
         }
