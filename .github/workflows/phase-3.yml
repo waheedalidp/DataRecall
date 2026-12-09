@@ -49,10 +49,10 @@ jobs:
             Select-Object -First 1
           if (-not $root) { throw 'The Windows image has no preinstalled OpenSSL development files.' }
           $env:PATH = "$root/bin;$env:PATH"
-          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4"
+          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --target test_file_scanner
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir build -C Debug --output-on-failure
+          ctest --test-dir build -C Debug --verbose --output-on-failure
