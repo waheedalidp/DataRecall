@@ -65,7 +65,7 @@ The exact loopback Host is checked on every request. Cross-site browser requests
 
 CSP, frame denial, no-store caching, typed JSON and exact static routes restrict the browser surface. Filenames and graph labels are inserted using text DOM methods. The frontend keeps no credentials or evidence in localStorage. The API has limits of 16 KiB for requests and 2 MiB for responses. Login rate limiting, bounded HTTP workers and a bounded FIFO queue limit repeat work.
 
-Storage agents still use Phase 8 mutual TLS. Dashboard remote verification requires the HTTP client's overall deadline API. Older supported libraries can run local checks and explicitly requested health checks with I/O timeouts. Cancellation can wait for an active filesystem operation or a transport deadline.
+Storage agents still use Phase 8 mutual TLS. Dashboard remote verification requires the HTTP client's overall deadline and streaming response APIs. Older supported libraries can run local checks and explicitly requested health checks with I/O timeouts. Cancellation can wait for an active filesystem operation or a transport deadline.
 
 Local verifications and authenticated agent evidence persist in SQLite. Ghost searches, job status and active health checks are process-local. Remote per-scope history survives restart. Distributed batch reports can be printed from retained results. Saved local reports can be reconstructed after restart. Reports describe the scope, policy and observation time. Exact evidence can coexist with coverage gaps. Visual candidates require review.
 

@@ -91,4 +91,4 @@ The CLI calls `Coordinator::status()`, `Coordinator::verify()` and paged `Remote
 
 ## Phase 9 coordinator use
 
-The dashboard wraps the coordinator and displays authenticated health separately from verification evidence. Dashboard remote verification requires the cpp-httplib overall client deadline API. Older builds keep local dashboard features and explicit agent health checks. TLS credentials and replay ledgers remain in C++. See the [dashboard guide](DASHBOARD.md).
+The dashboard wraps the coordinator and displays authenticated health separately from verification evidence. Dashboard remote verification requires the cpp-httplib overall client deadline and streaming response APIs. Older builds keep local dashboard features and explicit agent health checks. TLS credentials and replay ledgers remain in C++. See the [dashboard guide](DASHBOARD.md).

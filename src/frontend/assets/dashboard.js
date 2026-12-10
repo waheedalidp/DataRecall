@@ -301,6 +301,9 @@ async function scanPage(ghost) {
     const [page, cfg] = await Promise.all([api("references"), api("scopes")]);
     const target = select([["local", "Local scopes"], ["remote", "Enrolled agent scopes"]], "Operation location");
     const ref = referenceSelect(page.items);
+    const otherReference = input("text");
+    otherReference.maxLength = 32;
+    otherReference.placeholder = "Optional reference ID from another page";
     const policy = select([["exact", "Exact only"], ["visual", "Exact + visual"]], "Policy");
     const threshold = input("number");
     threshold.min = "0"; threshold.max = "64"; threshold.value = "8"; threshold.disabled = true;
@@ -319,13 +322,14 @@ async function scanPage(ghost) {
     const start = button(ghost ? "Find copies" : "Start verification", async () => {
         if (!confirmation.checked) { notice("Confirm the authorized scope selection.", true); return; }
         const scopes = Array.from(scopeFields.querySelectorAll("input:checked"), node => node.value);
-        if (!ref.value || !scopes.length) { notice("Choose a saved reference and at least one approved scope.", true); return; }
+        const referenceId = otherReference.value.trim() || ref.value;
+        if (!referenceId || !scopes.length) { notice("Choose a saved reference and at least one approved scope.", true); return; }
         start.disabled = true;
         output.replaceChildren();
         notice("");
         try {
             const operation = ghost ? "ghost" : target.value === "remote" ? "remote" : "verify";
-            const created = await api("jobs", {operation, reference: ref.value, scopes, policy: policy.value,
+            const created = await api("jobs", {operation, reference: referenceId, scopes, policy: policy.value,
                 threshold: policy.value === "visual" ? Number(threshold.value) : 0, confirmed: true});
             current = created.id;
             cancel.disabled = false;
@@ -368,7 +372,8 @@ async function scanPage(ghost) {
         panel("Configure the check",
             ...(!page.items.length ? [empty("Register a reference before starting a check.")] : []),
             container("div", "controls", ...(!ghost ? [field("Location", target)] : []), field("Saved reference", ref),
-                field("Policy", policy), field("Hamming distance threshold", threshold)), scopeFields,
+                field("Policy", policy), field("Hamming distance threshold", threshold)),
+            ...(page.more ? [field("Reference ID from another page", otherReference)] : []), scopeFields,
             container("label", "check", confirmation, document.createTextNode("I authorize this check of the selected scopes.")),
             container("div", "actions", start, cancel), state), output);
 }
@@ -529,5 +534,9 @@ async function render() {
         if (id === renderId) content.replaceChildren(panel("Page unavailable", element("p", error.message, "error")));
     }
 }
+document.querySelector(".skip").addEventListener("click", event => {
+    event.preventDefault();
+    document.querySelector("#main").focus();
+});
 window.addEventListener("hashchange", render);
 api("session").then(signedIn).catch(() => signedOut());

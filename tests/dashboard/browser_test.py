@@ -54,6 +54,10 @@ def exercise(fixture, engine):
     expect(page.get_by_text("Run a verification to see scope results here.")).to_be_visible()
     assert page.evaluate("localStorage.length") == 0
     tab(page, "References")
+    page.get_by_role("link", name="Skip to content").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#main")).to_be_focused()
+    expect(page.get_by_role("heading", level=1, name="References")).to_be_visible()
     page.get_by_label("Display name").fill("Synthetic image reference")
     page.get_by_label("Capture a perceptual fingerprint").check()
     page.get_by_role("button", name="Register or import").click()
