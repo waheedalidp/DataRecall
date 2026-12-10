@@ -5,6 +5,7 @@ import gzip
 from hashlib import sha256
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 import tarfile
 import zipfile
@@ -48,6 +49,8 @@ def main():
     parser.add_argument("--dependency", action="append", default=[])
     parser.add_argument("--runtime", type=Path, action="append", default=[])
     args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.commit) or not 0 <= args.epoch < 2 ** 32:
+        parser.error("Expected a full source commit and valid archive timestamp")
     windows = args.platform == "Windows-x64"
     binary = "datarecall.exe" if windows else "datarecall"
     bundle = {}

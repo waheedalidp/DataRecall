@@ -111,10 +111,12 @@ jobs:
           runuser -u datarecall-ci -- env DATARECALL_EXPECT_REMOTE_DEADLINE=1 DATARECALL_CHROMIUM=/usr/bin/chromium ctest --test-dir build/release --verbose --output-on-failure
       - name: Create and verify Linux release candidate
         run: |
-          python3 packaging/make_candidate.py --platform Linux-x64 --binary build/release/datarecall  \
-            --out build/release-candidates --commit "$(git rev-parse HEAD)" --epoch "$(git show -s --format=%ct HEAD)"  \
-            --dependency "cpp-httplib 0.70.0"  \
-            --dependency "$(dpkg-query -W libssl3t64 libsqlite3-0 libpng16-16t64 libjpeg62-turbo nlohmann-json3-dev)"
+          commit="$(git -c safe.directory="$PWD" rev-parse HEAD)"
+          epoch="$(git -c safe.directory="$PWD" show -s --format=%ct HEAD)"
+          versions="$(dpkg-query -W libssl3t64 libsqlite3-0 libpng16-16t64 libjpeg62-turbo nlohmann-json3-dev)"
+          python3 packaging/make_candidate.py --platform Linux-x64 --binary build/release/datarecall \
+            --out build/release-candidates --commit "$commit" --epoch "$epoch" \
+            --dependency "cpp-httplib 0.70.0" --dependency "$versions"
           runuser -u datarecall-ci -- python3 tests/release/package_test.py  \
             build/release-candidates/DataRecall-v1.0.0-Linux-x64.tar.gz build/release/datarecall build/release
       - name: Upload private Linux release candidate
