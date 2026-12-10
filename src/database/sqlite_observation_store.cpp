@@ -539,6 +539,18 @@ std::vector<ReferenceRecord> SQLiteObservationStore::references(
     return records;
 }
 
+std::size_t SQLiteObservationStore::referenceCount() const
+{
+    const Connection connection(file_, db::OpenMode::existing, limits_);
+    const Transaction transaction(connection, false);
+    checkSchema(connection);
+    Statement query(connection, "SELECT count(*) FROM reference_records");
+    if (!query.row()) {
+        invalid();
+    }
+    return static_cast<std::size_t>(query.integer(0, 0, std::numeric_limits<int>::max()));
+}
+
 std::optional<std::string> SQLiteObservationStore::scope(std::string_view id) const
 {
     if (!hexadecimal(id, 64)) {
@@ -555,7 +567,8 @@ std::vector<DatabaseObservation> SQLiteObservationStore::history(const DatabaseP
 {
     checkPage(limits_, page.limit, page.offset);
     if ((page.referenceId && !hexadecimal(*page.referenceId, 32)) ||
-        (page.scopeId && !hexadecimal(*page.scopeId, 64))) {
+        (page.scopeId && !hexadecimal(*page.scopeId, 64)) ||
+        (page.runId && !hexadecimal(*page.runId, 32))) {
         invalid();
     }
     const Connection connection(file_, db::OpenMode::existing, limits_);
@@ -568,10 +581,13 @@ std::vector<DatabaseObservation> SQLiteObservationStore::history(const DatabaseP
     if (page.scopeId) {
         sql += " AND o.scope_id=?4";
     }
+    if (page.runId) {
+        sql += " AND o.run_id=?5";
+    }
     if (eventsOnly) {
         sql += " AND EXISTS(SELECT 1 FROM event_assessments e WHERE e.observation_id=o.id AND e.type IN(0,1))";
     }
-    sql += " ORDER BY o.seq LIMIT ?1 OFFSET ?2";
+    sql += page.newestFirst ? " ORDER BY o.seq DESC LIMIT ?1 OFFSET ?2" : " ORDER BY o.seq LIMIT ?1 OFFSET ?2";
     Statement query(connection, sql.c_str());
     query.bind(1, static_cast<std::int64_t>(page.limit));
     query.bind(2, static_cast<std::int64_t>(page.offset));
@@ -581,14 +597,17 @@ std::vector<DatabaseObservation> SQLiteObservationStore::history(const DatabaseP
     if (page.scopeId) {
         query.bind(4, *page.scopeId);
     }
+    if (page.runId) {
+        query.bind(5, *page.runId);
+    }
     std::vector<DatabaseObservation> result;
-    std::int64_t completed = 0;
+    std::optional<std::int64_t> adjacent;
     while (query.row()) {
         auto record = readObservation(connection, query);
-        if (record.startedMs < completed) {
+        if (adjacent && (page.newestFirst ? record.completedMs > *adjacent : record.startedMs < *adjacent)) {
             invalid();
         }
-        completed = record.completedMs;
+        adjacent = page.newestFirst ? record.startedMs : record.completedMs;
         auto event = readEvent(connection, record);
         result.push_back({std::move(record), std::move(event), query.text(19, 32)});
     }

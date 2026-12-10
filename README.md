@@ -119,3 +119,7 @@ Welcome to DataRecall.
 ## Phase 8 authenticated storage agents
 
 Agents listen on loopback and accept verification only from an enrolled coordinator using mutual TLS. Each scope ID maps to an operator-authorized directory on the agent. Enable the module with `-DDATARECALL_REQUIRE_NETWORKING=ON` and run the synthetic multiprocess demonstration with `ctest --test-dir build -V -R datarecall.network`. The setup guide covers certificates, dependencies, configuration examples and CLI commands. See [Distributed Networking](docs/DISTRIBUTED_NETWORKING.md).
+
+## Phase 9 local dashboard
+
+Build with DATARECALL_REQUIRE_DASHBOARD=ON, adapt the private configuration, and run datarecall dashboard serve --config CONFIG. Open the loopback URL and sign in using the terminal passcode. See the [dashboard guide](docs/DASHBOARD.md).

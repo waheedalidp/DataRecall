@@ -88,3 +88,7 @@ The CLI calls `Coordinator::status()`, `Coordinator::verify()` and paged `Remote
 3. What prevents the same request from being accepted across an agent restart?
 4. Why do coordinator and agent time checks both matter for reappearance?
 5. Why can identical scope labels on two agents represent separate authorized locations?
+
+## Phase 9 coordinator use
+
+The dashboard wraps the coordinator and displays authenticated health separately from verification evidence. Dashboard remote verification requires the cpp-httplib overall client deadline API. Older builds keep local dashboard features and explicit agent health checks. TLS credentials and replay ledgers remain in C++. See the [dashboard guide](DASHBOARD.md).

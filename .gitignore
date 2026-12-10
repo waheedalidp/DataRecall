@@ -29,3 +29,5 @@
 *.[pP]12
 *.[pP][fF][xX]
 *.pyc
+*.dashboard.json
+__pycache__/

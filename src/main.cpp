@@ -21,6 +21,9 @@
 #ifdef DATARECALL_HAS_NETWORKING
 #include "network.hpp"
 #endif
+#ifdef DATARECALL_HAS_DASHBOARD
+#include "dashboard.hpp"
+#endif
 
 namespace {
 
@@ -74,6 +77,9 @@ int main(int argc, char* argv[])
     const bool agentCommand = command == L"agent";
     const bool coordinatorCommand = command == L"coordinator";
 #endif
+#ifdef DATARECALL_HAS_DASHBOARD
+    const bool dashboardCommand = command == L"dashboard";
+#endif
 #else
     const std::string_view command(argv[1]);
     const bool scanCommand = command == "scan";
@@ -95,6 +101,9 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_NETWORKING
     const bool agentCommand = command == "agent";
     const bool coordinatorCommand = command == "coordinator";
+#endif
+#ifdef DATARECALL_HAS_DASHBOARD
+    const bool dashboardCommand = command == "dashboard";
 #endif
 #endif
     try {
@@ -130,6 +139,11 @@ int main(int argc, char* argv[])
             return datarecall::net::runNetwork(agentCommand, {argv + 2, argv + argc});
         }
 #endif
+#ifdef DATARECALL_HAS_DASHBOARD
+        if (dashboardCommand) {
+            return datarecall::dashboard::runDashboard({argv + 2, argv + argc});
+        }
+#endif
     } catch (const std::exception& error) {
         std::cerr << "DataRecall: " << error.what() << '\n';
         return EXIT_FAILURE;
@@ -153,6 +167,9 @@ int main(int argc, char* argv[])
     std::cerr << "       datarecall agent serve --config CONFIG\n"
               << "       datarecall coordinator verify|status --config CONFIG\n"
               << "       datarecall coordinator history DATABASE.sqlite3\n";
+#endif
+#ifdef DATARECALL_HAS_DASHBOARD
+    std::cerr << "       datarecall dashboard serve --config CONFIG\n";
 #endif
 #else
     static_cast<void>(argv);

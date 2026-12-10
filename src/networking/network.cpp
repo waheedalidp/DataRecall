@@ -83,6 +83,12 @@ auto totalTimeout(Client& client, int) -> decltype(client.set_max_timeout(37000)
 template<class Client>
 void totalTimeout(Client&, long) {}
 
+template<class Client, class = void>
+constexpr bool hasTotalTimeout = false;
+
+template<class Client>
+constexpr bool hasTotalTimeout<Client, std::void_t<decltype(std::declval<Client&>().set_max_timeout(37000))>> = true;
+
 void secureContext(SSL_CTX* context, const Credentials& tls, Peer& peer)
 {
     if (!context || SSL_CTX_set_min_proto_version(context, TLS1_2_VERSION) != 1 ||
@@ -172,38 +178,6 @@ Json request(const Credentials& tls, const Enrollment& agent, const char* route,
         throw std::runtime_error("Agent returned " + Json(reason).dump(-1, ' ', true));
     }
     return decoded;
-}
-
-void boundEvidence(Observation& observation)
-{
-    // Retain positive evidence when its complete listing is too large for the wire.
-    auto exceeds = [](const auto& list) {
-        return list.size() > 256 || std::any_of(list.begin(), list.end(), [](const auto& item) {
-            return item.path.size() > 4096;
-        });
-    };
-    const bool excess = exceeds(observation.exact) || exceeds(observation.visual) ||
-        exceeds(observation.gaps) || std::any_of(observation.gaps.begin(), observation.gaps.end(),
-        [](const auto& item) { return item.reason.size() > 1024; });
-    if (!excess && encode(observation).dump(-1, ' ', false, Json::error_handler_t::replace).size() <
-                   responseBytes - 1024) {
-        return;
-    }
-    if (observation.exact.size() > 1) {
-        observation.exact.resize(1);
-    }
-    if (observation.visual.size() > 1) {
-        observation.visual.resize(1);
-    }
-    observation.gaps = {{{}, "Additional scan evidence exceeds protocol limits."}};
-    if (observation.exact.empty()) {
-        observation.state = VerificationState::unknown;
-    } else if (observation.exact.front().path.size() > 4096) {
-        observation.exact.front().path = "[exact location exceeds protocol path limit]";
-    }
-    if (!observation.visual.empty() && observation.visual.front().path.size() > 4096) {
-        observation.visual.clear();
-    }
 }
 
 void handleVerify(const httplib::Request& request, httplib::Response& response, const AgentConfig& config,
@@ -310,19 +284,27 @@ void serve(const AgentConfig& config, const CancelCheck& cancelled)
     }
 }
 
+bool reliableHttpDeadline() noexcept
+{
+    return hasTotalTimeout<httplib::SSLClient>;
+}
+
 Coordinator::Coordinator(CoordinatorConfig config) : config_(std::move(config)) {}
 
-std::vector<std::pair<std::string, std::string>> Coordinator::status() const
+std::vector<std::pair<std::string, std::string>> Coordinator::status(const CancelCheck& cancelled) const
 {
     std::vector<std::pair<std::string, std::string>> output;
     for (const auto& agent : config_.agents) {
         try {
-            const auto health = request(config_.tls, agent, "/v1/health", nullptr);
+            if (cancelled && cancelled()) {
+                throw std::runtime_error("Agent status check cancelled");
+            }
+            const auto health = request(config_.tls, agent, "/v1/health", nullptr, cancelled);
             fields(health, {"version", "agent", "status"});
             if (health.at("agent") != agent.id || health.at("status") != "ready") {
                 throw std::runtime_error("Incompatible agent identity or health response");
             }
-            const auto info = request(config_.tls, agent, "/v1/scopes", nullptr);
+            const auto info = request(config_.tls, agent, "/v1/scopes", nullptr, cancelled);
             fields(info, {"version", "agent", "scopes", "visual"});
             if (info.at("agent") != agent.id || !info.at("scopes").is_array() || info.at("scopes").size() > 64) {
                 throw std::runtime_error("Incompatible agent scope response");

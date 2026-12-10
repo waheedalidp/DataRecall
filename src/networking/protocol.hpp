@@ -26,6 +26,7 @@ VerificationPolicy decodePolicy(const Json& value);
 const char* stateName(VerificationState value);
 Json fingerprint(const ReferenceRecord& reference, VerificationPolicy policy);
 ReferenceRecord readFingerprint(const Json& value, VerificationPolicy policy);
+void boundEvidence(Observation& observation);
 Json encode(const Observation& observation);
 Observation decode(const Json& value);
 

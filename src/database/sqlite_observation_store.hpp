@@ -11,6 +11,8 @@ public:
     std::size_t offset = 0;
     std::optional<std::string> referenceId;
     std::optional<std::string> scopeId;
+    std::optional<std::string> runId = std::nullopt;
+    bool newestFirst = false;
 };
 
 class VerificationRun {
@@ -38,6 +40,7 @@ public:
     void initialize() const;
     void saveReference(const ReferenceRecord& reference) const;
     std::optional<ReferenceRecord> reference(std::string_view id) const;
+    std::size_t referenceCount() const;
     std::vector<ReferenceRecord> references(std::size_t limit = 100, std::size_t offset = 0,
                                             std::optional<std::string_view> sha256 = {}) const;
     std::optional<std::string> scope(std::string_view id) const;

@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 
-APP, OPENSSL, IMAGES, BINARY_DIR, DECODERS = sys.argv[1:]
+
 
 
 def run(*args, code=0, token=None):
@@ -300,5 +300,7 @@ def exercise(root):
             stop(agent)
 
 
-with tempfile.TemporaryDirectory(prefix="phase8-loopback-", dir=BINARY_DIR) as fixture:
-    exercise(Path(fixture).absolute())
+if __name__ == "__main__":
+    APP, OPENSSL, IMAGES, BINARY_DIR, DECODERS = sys.argv[1:]
+    with tempfile.TemporaryDirectory(prefix="phase8-loopback-", dir=BINARY_DIR) as fixture:
+        exercise(Path(fixture).absolute())

@@ -55,12 +55,14 @@ void serve(const AgentConfig& config, const CancelCheck& cancelled = {});
 class Coordinator {
 public:
     explicit Coordinator(CoordinatorConfig config);
-    std::vector<std::pair<std::string, std::string>> status() const;
+    std::vector<std::pair<std::string, std::string>> status(const CancelCheck& cancelled = {}) const;
     std::vector<RemoteCheck> verify(const CancelCheck& cancelled = {}) const;
 
 private:
     CoordinatorConfig config_;
 };
+
+bool reliableHttpDeadline() noexcept;
 
 int runNetwork(bool agent, const std::vector<std::filesystem::path>& args);
 
