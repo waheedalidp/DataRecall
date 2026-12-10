@@ -1,6 +1,6 @@
 # DataRecall development rules
 
-- Work only on the phase the user authorizes. Phase 9 covers the local dashboard and REST integration. Preserve Phase 1 through Phase 8 functionality and tests. Begin Phase 10 only when instructed.
+- Work only on the phase the user authorizes. Phase 10 covers final integration, defensive hardening, release candidates and university documentation. Preserve features and tests from Phases 1 through 9. Wait for owner approval before tagging or publishing an official release.
 - Use standard C++17 and CMake. Support Windows and Linux where practical, and document platform-specific assumptions.
 - Follow object-oriented design for components with state or behavior. Put class declarations in headers and implementations in source files.
 - Implement the core data structures manually as classes in the appropriate later phases. Document their invariants and time and space complexity.

@@ -340,7 +340,7 @@ std::vector<std::pair<std::string, std::string>> Coordinator::status(const Cance
     return output;
 }
 
-std::vector<RemoteCheck> Coordinator::verify(const CancelCheck& cancelled) const
+std::vector<RemoteCheck> Coordinator::verify(const CancelCheck& cancelled, std::string_view runId) const
 {
     const auto reference = SQLiteObservationStore(config_.database).reference(config_.referenceId);
     if (!reference) {
@@ -418,7 +418,7 @@ std::vector<RemoteCheck> Coordinator::verify(const CancelCheck& cancelled) const
         }
         output.push_back(std::move(check));
     }
-    store.append(output);
+    store.append(output, runId);
     return output;
 }
 

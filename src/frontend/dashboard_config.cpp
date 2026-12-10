@@ -47,6 +47,23 @@ Json readConfig(const fs::path& path)
     return net::parse(std::string_view(bytes.data(), static_cast<std::size_t>(input.gcount())), limit);
 }
 
+bool contains(const fs::path& root, const fs::path& path)
+{
+    const CopyLocationLess less;
+    const auto scope = copyLocationKey(root);
+    auto current = copyLocationKey(path);
+    for (;;) {
+        if (!less(scope, current) && !less(current, scope)) {
+            return true;
+        }
+        const auto parent = current.parent_path();
+        if (parent.empty() || parent == current) {
+            return false;
+        }
+        current = parent;
+    }
+}
+
 void checkList(const Json& values, std::size_t max)
 {
     if (!values.is_array() || values.size() > max) {
@@ -72,7 +89,11 @@ Config loadConfig(const fs::path& path)
         const auto id = net::identifier(item.at("id"));
         const auto kind = net::stringField(item.at("kind"), 16);
         const auto file = absolutePath(item.at("path"));
-        if (!ids.insert(id).second || (kind != "file" && kind != "record") ||
+        const CopyLocationLess less;
+        const auto evidence = copyLocationKey(result.database);
+        const auto candidate = copyLocationKey(file);
+        const bool isDatabase = !less(evidence, candidate) && !less(candidate, evidence);
+        if (isDatabase || !ids.insert(id).second || (kind != "file" && kind != "record") ||
             (kind == "record" && file.extension() != ".drr")) {
             throw std::invalid_argument("Invalid or duplicate approved reference input");
         }
@@ -90,6 +111,9 @@ Config loadConfig(const fs::path& path)
         if (scope.directory == scope.directory.root_path() || !ids.insert(scope.id).second ||
             !directories.insert(copyLocationKey(scope.directory)).second) {
             throw std::invalid_argument("Whole-drive or duplicate dashboard scope");
+        }
+        if (contains(scope.directory, result.database)) {
+            throw std::invalid_argument("Dashboard database must be outside every selected scan scope");
         }
         const auto& known = item.at("known");
         checkList(known, 64);

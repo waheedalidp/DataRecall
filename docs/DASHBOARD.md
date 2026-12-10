@@ -57,9 +57,10 @@ POST requests require the exact local Origin and application/json. Protected cal
 | GET /jobs?id=ID | Read a retained job status and available result. |
 | POST /cancel | Request cancellation by job ID. |
 | GET /history, /events | Page via offset, select local or remote via source, and optionally filter by reference ID. |
+| GET /reports | Return the latest saved distributed run ID. |
 | GET /agents | Return enrollments, health and recent stored verification evidence. |
 | GET /lineage | Return the bounded graph from the selected history page and source. |
-| GET /report?id=ID&format=json | Retrieve or download a saved local verification run. |
+| GET /report?id=ID&format=json | Retrieve or download a saved local or distributed verification run. |
 
 The exact loopback Host is checked on every request. Cross-site browser requests and unexpected Origins are rejected. Independent OpenSSL-backed session and CSRF tokens expire in eight hours or on restart. Session cookies are HttpOnly and SameSite=Strict. Local HTTP relies on the host OS to protect loopback traffic and the terminal passcode. Same-account processes, untrusted browser extensions, and other applications sharing the loopback host are outside this trust boundary.
 
@@ -67,7 +68,7 @@ CSP, frame denial, no-store caching, typed JSON and exact static routes restrict
 
 Storage agents still use Phase 8 mutual TLS. Dashboard remote verification requires the HTTP client's overall deadline and streaming response APIs. Older supported libraries can run local checks and explicitly requested health checks with I/O timeouts. Cancellation can wait for an active filesystem operation or a transport deadline.
 
-Local verifications and authenticated agent evidence persist in SQLite. Ghost searches, job status and active health checks are process-local. Remote per-scope history survives restart. Distributed batch reports can be printed from retained results. Saved local reports can be reconstructed after restart. Reports describe the scope, policy and observation time. Exact evidence can coexist with coverage gaps. Visual candidates require review.
+Local verifications and authenticated agent evidence persist in SQLite. Ghost searches, job status and active health checks are process-local. Remote per-scope history survives restart. New distributed reports store their run-to-evidence association and can reopen after restart. Saved local reports can also be reconstructed. Reports describe the scope, policy and observation time. Exact evidence can coexist with coverage gaps. Visual candidates require review.
 
 ## Algorithms and tests
 

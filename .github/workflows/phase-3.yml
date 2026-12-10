@@ -76,7 +76,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
           cmake --build build --parallel 2
           chown -R datarecall-ci:datarecall-ci build
-          runuser -u datarecall-ci -- env DATARECALL_CHROMIUM=/usr/bin/chromium DATARECALL_SCREENSHOTS="$PWD/build/dashboard-screenshots" ctest --test-dir build --verbose --output-on-failure
+          runuser -u datarecall-ci -- env DATARECALL_EXPECT_REMOTE_DEADLINE=1 DATARECALL_CHROMIUM=/usr/bin/chromium DATARECALL_SCREENSHOTS="$PWD/build/dashboard-screenshots" ctest --test-dir build --verbose --output-on-failure
       - name: Save synthetic dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -97,7 +97,33 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
           cmake --build build/sanitized --parallel 2
           chown -R datarecall-ci:datarecall-ci build/sanitized
-          runuser -u datarecall-ci -- env DATARECALL_CHROMIUM=/usr/bin/chromium ASAN_OPTIONS="$ASAN_OPTIONS" UBSAN_OPTIONS="$UBSAN_OPTIONS" ctest --test-dir build/sanitized --verbose --output-on-failure
+          runuser -u datarecall-ci -- env DATARECALL_EXPECT_REMOTE_DEADLINE=1 DATARECALL_CHROMIUM=/usr/bin/chromium ASAN_OPTIONS="$ASAN_OPTIONS" UBSAN_OPTIONS="$UBSAN_OPTIONS" ctest --test-dir build/sanitized --verbose --output-on-failure
+
+      - name: Build and test Linux Release
+        run: |
+          cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release \
+            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON \
+            -DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_BROWSER_TESTS=ON \
+            -DPython3_EXECUTABLE=/opt/datarecall-browser/bin/python "-Dhttplib_DIR=$PWD/build/ci-httplib" \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
+          cmake --build build/release --parallel 2
+          chown -R datarecall-ci:datarecall-ci build/release
+          runuser -u datarecall-ci -- env DATARECALL_EXPECT_REMOTE_DEADLINE=1 DATARECALL_CHROMIUM=/usr/bin/chromium ctest --test-dir build/release --verbose --output-on-failure
+      - name: Create and verify Linux release candidate
+        run: |
+          python3 packaging/make_candidate.py --platform Linux-x64 --binary build/release/datarecall  \
+            --out build/release-candidates --commit "$(git rev-parse HEAD)" --epoch "$(git show -s --format=%ct HEAD)"  \
+            --dependency "cpp-httplib 0.70.0"  \
+            --dependency "$(dpkg-query -W libssl3t64 libsqlite3-0 libpng16-16t64 libjpeg62-turbo nlohmann-json3-dev)"
+          runuser -u datarecall-ci -- python3 tests/release/package_test.py  \
+            build/release-candidates/DataRecall-v1.0.0-Linux-x64.tar.gz build/release/datarecall build/release
+      - name: Upload private Linux release candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DataRecall-Linux-x64-RC
+          path: build/release-candidates/
+          if-no-files-found: error
+          retention-days: 14
 
   windows:
     runs-on: windows-latest
@@ -151,10 +177,52 @@ jobs:
           }
           $root = $roots | Where-Object { $_ -and (Test-Path "$_/bin/openssl.exe") -and (Test-Path "$_/include/openssl/evp.h") } | Select-Object -First 1
           if (-not $root) { throw 'The Windows image has no OpenSSL development files and CLI.' }
+          $env:DATARECALL_EXPECT_REMOTE_DEADLINE = "1"
           $env:PATH = "$root/bin;$env:PATH"
+          "DATARECALL_OPENSSL_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $python = (Get-Command python).Source
           cmake -S . -B build "-DPython3_EXECUTABLE=$python" "-DOPENSSL_ROOT_DIR=$root" "-Dhttplib_DIR=$env:GITHUB_WORKSPACE/build/ci-httplib" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON -DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_BROWSER_TESTS=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Debug --verbose --output-on-failure
+
+      - name: Build and test Windows Release
+        shell: pwsh
+        run: |
+          $env:DATARECALL_EXPECT_REMOTE_DEADLINE = "1"
+          $env:PATH = "$env:DATARECALL_OPENSSL_ROOT/bin;$env:PATH"
+          cmake --build build --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Release --verbose --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Create and verify Windows release candidate
+        shell: pwsh
+        run: |
+          $root = $env:DATARECALL_OPENSSL_ROOT
+          $epoch = git show -s --format=%ct HEAD
+          $commit = git rev-parse HEAD
+          $ssl = & "$root/bin/openssl.exe" version
+          $ports = & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" list |
+            Select-String -Pattern '^(nlohmann-json|sqlite3):x64-windows-static-md'
+          python packaging/make_candidate.py --platform Windows-x64 --binary build/Release/datarecall.exe --out build/release-candidates --epoch $epoch --commit $commit --dependency "$ssl" --dependency "$ports" --dependency 'cpp-httplib 0.70.0' --runtime "$root/bin/libssl-3-x64.dll" --runtime "$root/bin/libcrypto-3-x64.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $dumpbin = & $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'MSVC dumpbin is required to inspect runtime dependencies.' }
+          $imports = & $dumpbin /dependents build/Release/datarecall.exe | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $imports
+          foreach ($runtime in @('libssl-3-x64.dll', 'libcrypto-3-x64.dll')) {
+            if ($imports -notmatch [regex]::Escape($runtime)) { throw "Unexpected OpenSSL runtime dependency layout for $runtime." }
+          }
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notlike '*OpenSSL*' }) -join ';'
+          python tests/release/package_test.py build/release-candidates/DataRecall-v1.0.0-Windows-x64.zip build/Release/datarecall.exe build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload private Windows release candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DataRecall-Windows-x64-RC
+          path: build/release-candidates/
+          if-no-files-found: error
+          retention-days: 14

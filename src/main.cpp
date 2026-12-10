@@ -1,10 +1,14 @@
 #include <cstdlib>
 #include <iostream>
+#include <string_view>
+
+#ifndef DATARECALL_VERSION
+#define DATARECALL_VERSION "1.0.0"
+#endif
 
 #ifdef DATARECALL_HAS_SCANNER
 #include "scan_cli.hpp"
 #include <exception>
-#include <string_view>
 #endif
 #ifdef DATARECALL_HAS_GHOST_SEARCH
 #include "ghost_cli.hpp"
@@ -53,6 +57,15 @@ int main(int argc, char* argv[])
 {
     if (argc == 1) {
         return welcome();
+    }
+#if defined(DATARECALL_HAS_SCANNER) && defined(_WIN32)
+    const bool version = std::wstring_view(argv[1]) == L"--version";
+#else
+    const bool version = std::string_view(argv[1]) == "--version";
+#endif
+    if (argc == 2 && version) {
+        std::cout << "DataRecall " DATARECALL_VERSION "\n";
+        return std::cout ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 #ifdef DATARECALL_HAS_SCANNER
 #ifdef _WIN32

@@ -178,9 +178,30 @@ int test(const fs::path& root)
     CHECK(rejects([&] { remote.append(badForeignKey); }));
     CHECK(remote.history().size() == before);
 
+    remote.enableReports();
+    CHECK(remote.history().size() == before);
+    CHECK(!remote.latestReportId());
+    auto groupedFirst = result(ref, 200300, pin, true);
+    auto groupedSecond = result(ref, 200320, pin, false);
+    groupedSecond.scope = "other";
+    const auto runId = newObservationId();
+    std::vector<RemoteCheck> grouped{groupedFirst, groupedSecond};
+    remote.append(grouped, runId);
+    CHECK(remote.latestReportId() == runId);
+    CHECK(remote.report(runId).at(1).requestId == groupedSecond.requestId);
+    CHECK(rejects([&] { remote.append(grouped, runId); }));
+    auto mixed = result(reference(), 200350, pin, true);
+    auto valid = result(ref, 200360, pin, false);
+    std::vector<RemoteCheck> malformed{valid, mixed};
+    const auto failedId = newObservationId();
+    CHECK(rejects([&] { remote.append(malformed, failedId); }));
+    CHECK(remote.report(failedId).empty());
+    CHECK(remote.history().size() == before + 2);
+
     const auto backup = fixture.directory / "backup.sqlite3";
     local.backup(backup);
-    CHECK(RemoteStore(backup).history().size() == before);
+    CHECK(RemoteStore(backup).history().size() == before + 2);
+    CHECK(RemoteStore(backup).report(runId).size() == 2);
     return 0;
 }
 

@@ -496,23 +496,41 @@ function openReport(run) {
     else location.hash = "report";
 }
 async function reportPage() {
-    let run = liveReport;
-    if (!run) run = (await api("summary")).latest;
+    const options = await api("reports");
+    const run = liveReport || (await api("summary")).latest;
+    const useSaved = element("form", "", "controls noprint");
+    const runId = input("text");
+    runId.maxLength = 32;
+    runId.pattern = "[0-9a-f]{32}";
+    runId.required = true;
+    const open = element("button", "Open saved run");
+    open.type = "submit";
+    useSaved.append(field("Saved run ID", runId), open);
+    async function reopen(id) {
+        try { openReport(await api("report?id=" + encodeURIComponent(id))); }
+        catch (error) { notice(error.message, true); }
+    }
+    useSaved.addEventListener("submit", event => { event.preventDefault(); reopen(runId.value.trim()); });
+    if (options.latest_remote) {
+        useSaved.append(button("Latest distributed run", () => reopen(options.latest_remote)));
+    }
+    const output = container("div", "", heading("Reports", "A record of evidence from selected scopes, times and policy."),
+        panel("Open saved report", useSaved));
     if (!run) {
-        return container("div", "", heading("Reports", "Review and print a scoped verification report."),
-            panel("Scoped verification report", empty("Run verification before generating a report.")));
+        output.append(panel("Scoped verification report", empty("Run verification before generating a report.")));
+        return output;
     }
     const actions = container("div", "actions noprint", button("Print or save PDF", () => {
         content.querySelectorAll("details").forEach(item => { item.open = true; });
         window.print();
     }, true));
-    if (run.saved && !run.scopes.some(row => row.agent)) {
+    if (run.saved) {
         const download = element("a", "Export JSON", "button");
         download.href = "/api/v1/report?format=json&id=" + encodeURIComponent(run.id);
         actions.append(download);
     }
-    return container("div", "", heading("Reports", "A record of evidence from selected scopes, times and policy."),
-        panel("Scoped verification report", ...reportBody(run), actions));
+    output.append(panel("Scoped verification report", element("p", "Run " + run.id, "muted"), ...reportBody(run), actions));
+    return output;
 }
 const pages = {overview, references, ghost: () => scanPage(true), verify: () => scanPage(false),
     history: historyPage, agents: agentsPage, lineage: lineagePage, report: reportPage};

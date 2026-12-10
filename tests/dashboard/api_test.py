@@ -1,5 +1,6 @@
 """REST authorization and persistence checks over real loopback HTTP."""
 import json
+import os
 import shutil
 import socket
 import ssl
@@ -73,9 +74,15 @@ def exercise(fixture):
     status = fixture.follow(fixture.submit("status"))
     assert status["status"] == "completed" and fixture.api("agents")[0][0]["health"]["status"].startswith("READY")
     cfg = fixture.api("scopes")[0]
+    if os.environ.get("DATARECALL_EXPECT_REMOTE_DEADLINE") == "1":
+        assert cfg["remote_verification"], "Release verification requires the bounded remote transport"
+    remote_id = None
     if cfg["remote_verification"]:
         remote = fixture.follow(fixture.submit("remote", rid, ["demo-agent/demo-scope"]))["result"]
         assert remote["state"] == "VERIFIED_ABSENT"
+        remote_id = remote["id"]
+        assert fixture.api("reports")[0]["latest_remote"] == remote_id
+        assert fixture.api("report?id=" + remote_id)[0]["state"] == "VERIFIED_ABSENT"
         assert fixture.api("history?source=remote")[0]["items"][0]["agent"] == "demo-agent"
     else:
         fixture.submit("remote", rid, ["demo-agent/demo-scope"], expect=409)
@@ -141,6 +148,13 @@ def exercise(fixture):
     fixture.login()
     assert fixture.api("summary")[0]["latest"]["id"] == present["id"]
     assert fixture.api("events")[0]["items"][0]["event"]["type"] == "CONFIRMED_REAPPEARANCE"
+    if remote_id:
+        reopened, _ = fixture.api("report?id=" + remote_id)
+        assert reopened["state"] == "VERIFIED_ABSENT" and reopened["scopes"][0]["agent"] == "demo-agent"
+        latest = fixture.api("reports")[0]["latest_remote"]
+        assert fixture.api("report?id=" + latest)[0]["state"] == "UNKNOWN"
+        print("Authenticated distributed reports persisted across restart with verified-absent and unknown scope evidence.")
+
     for _ in range(8):
         fixture.api("session", {"passcode": "wrong"}, expect=401)
     fixture.api("session", {"passcode": "wrong"}, expect=429)
