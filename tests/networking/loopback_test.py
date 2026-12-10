@@ -40,18 +40,26 @@ def config(path, value):
 
 
 def credentials(root):
+    ca_config = root / "ca-extensions.cnf"
+    ca_config.write_text("[req]\ndistinguished_name=subject\n[subject]\n[issuer]\n"
+                         "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
+                         "subjectKeyIdentifier=hash\n", encoding="ascii")
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj",
-            "/CN=synthetic-ca", "-keyout", "ca.key", "-out", "ca.pem", cwd=root)
+            "/CN=synthetic-ca", "-config", ca_config.name, "-extensions", "issuer",
+            "-keyout", "ca.key", "-out", "ca.pem", cwd=root)
     pins = {}
     for i, name in enumerate(("coordinator", "agent-a", "agent-b", "unauthorized"), 1):
         ext = root / "extensions.cnf"
         usage = "serverAuth" if name.startswith("agent-") else "clientAuth"
         ext.write_text(f"basicConstraints=critical,CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\n"
-                       f"extendedKeyUsage={usage}\nsubjectAltName=IP:127.0.0.1\n", encoding="ascii")
+                       f"extendedKeyUsage={usage}\nsubjectAltName=IP:127.0.0.1\n"
+                       "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always,issuer\n",
+                       encoding="ascii")
         openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", f"/CN={name}", "-keyout",
                 name + ".key", "-out", name + ".csr", cwd=root)
         openssl("x509", "-req", "-in", name + ".csr", "-days", "2", "-CA", "ca.pem", "-CAkey", "ca.key",
                 "-set_serial", str(i), "-out", name + ".pem", "-extfile", ext.name, cwd=root)
+        openssl("verify", "-x509_strict", "-CAfile", "ca.pem", name + ".pem", cwd=root)
         fingerprint = openssl("x509", "-in", name + ".pem", "-outform", "DER", cwd=root)
         pins[name] = hashlib.sha256(fingerprint).hexdigest()
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj",
@@ -72,6 +80,7 @@ def port_reservation():
 
 def https_request(root, port, route, body=None, name="coordinator", trust="ca", deadline=3):
     context = ssl.create_default_context(cafile=str(root / (trust + ".pem")))
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
     if name:
         context.load_cert_chain(str(root / (name + ".pem")), str(root / (name + ".key")))
     conn = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=deadline)
@@ -101,16 +110,21 @@ def start(root, path, port):
     agent = subprocess.Popen([APP, "agent", "serve", "--config", str(path)], stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True)
     try:
-        for _ in range(75):
+        deadline = time.monotonic() + 8
+        last_error = "no health response"
+        while time.monotonic() < deadline:
             if agent.poll() is not None:
                 out, err = agent.communicate()
                 raise AssertionError((agent.returncode, out, err))
             try:
-                if https_request(root, port, "/v1/health", deadline=0.25)[0] == 200:
+                status, _ = https_request(root, port, "/v1/health", deadline=0.5)
+                if status == 200:
                     return agent
-            except (OSError, http.client.HTTPException):
-                time.sleep(0.05)
-        raise AssertionError("Agent did not become ready")
+                last_error = f"HTTP {status}"
+            except (OSError, http.client.HTTPException) as error:
+                last_error = str(error)
+            time.sleep(0.05)
+        raise AssertionError(f"Agent did not become ready: {last_error}")
     except BaseException:
         stop(agent)
         raise
