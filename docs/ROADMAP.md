@@ -13,4 +13,4 @@
 | 9. Mobile-friendly dashboard | Present scope, evidence, and coverage in a responsive interface. |
 | 10. Final integration and security testing | Verify the complete workflow and its security boundaries. |
 
-Phases 1 through 8 are implemented. Phase 9 requires explicit authorization.
+Phases 1 through 9 are implemented. Phase 10 requires explicit authorization.

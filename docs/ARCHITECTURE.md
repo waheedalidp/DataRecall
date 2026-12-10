@@ -65,3 +65,7 @@ Record coverage gaps alongside the result. A resurrection finding requires a pri
 ## Phase 8 distributed networking
 
 `src/networking/` contains the TLS transport, bounded JSON protocol, configuration parser, coordinator, storage agent, and remote SQLite store. The agent feeds an explicitly configured directory and minimized saved fingerprint into the existing verifier. The coordinator authenticates and correlates each returned observation, commits a remote batch, and applies Phase 6 comparison independently per agent and scope. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).
+
+## Phase 9 local dashboard
+
+The frontend embeds a responsive HTML/CSS/JavaScript UI and serves it from a loopback C++ REST service. The service checks operator-configured IDs before calling the shared registration, verification, SQLite and authenticated coordinator modules. A bounded FIFO worker runs scans away from HTTP handlers. See the [dashboard guide](DASHBOARD.md).

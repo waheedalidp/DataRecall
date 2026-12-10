@@ -155,3 +155,7 @@ SQLite uses internal B-tree indexes for durable reference and scope queries. The
 ## Phase 8 scheduling and lookup
 
 An explicit FIFO queue schedules at most 64 scope checks. The custom hash table resolves an enrolled agent ID to its config position. The scanner still uses its general tree, DFS, hash table with linked locations, and BK-tree for visual search. SQLite indexes remote history by agent, scope and reference so historical reads do not load every record. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).
+
+## Phase 9 dashboard
+
+A custom FIFO Queue holds explicit verification jobs. The lineage module builds a custom Graph from saved reference, scope, observation and match records, then traverses it to order the SVG nodes. Exact hashing, linked locations, DFS and perceptual indexing still run through the C++ verifier. See the [dashboard guide](DASHBOARD.md).

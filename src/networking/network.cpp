@@ -74,14 +74,41 @@ Pool* boundedPool()
     }
 }
 
-template<class Client>
-auto totalTimeout(Client& client, int) -> decltype(client.set_max_timeout(37000), void())
-{
-    client.set_max_timeout(37000);
-}
+template<class Client, class = void>
+constexpr bool hasStreamingDeadline = false;
 
 template<class Client>
-void totalTimeout(Client&, long) {}
+constexpr bool hasStreamingDeadline<Client, std::void_t<
+    decltype(std::declval<Client&>().set_max_timeout(37000)),
+    decltype(std::declval<Client&>().Post(std::declval<const std::string&>(), httplib::Headers{},
+        std::declval<const std::string&>(), media, httplib::ContentReceiver{}))>>
+    = true;
+
+template<class Client>
+httplib::Result streamedRequest(Client& client, const char* route, const Json* body,
+                                const httplib::ContentReceiver& receive)
+{
+    if constexpr (hasStreamingDeadline<Client>) {
+        // The public streaming methods initialize the request's deadline start.
+        client.set_max_timeout(37000);
+        if (body) {
+            return client.Post(route, httplib::Headers{}, body->dump(), media, receive);
+        }
+        return client.Get(route, receive);
+    } else {
+        httplib::Request message;
+        message.method = body ? "POST" : "GET";
+        message.path = route;
+        if (body) {
+            message.set_header("Content-Type", media);
+            message.body = body->dump();
+        }
+        message.content_receiver = [&](const char* bytes, std::size_t count, std::uint64_t, std::uint64_t) {
+            return receive(bytes, count);
+        };
+        return client.send(message);
+    }
+}
 
 void secureContext(SSL_CTX* context, const Credentials& tls, Peer& peer)
 {
@@ -134,22 +161,10 @@ Json request(const Credentials& tls, const Enrollment& agent, const char* route,
     client.set_decompress(false);
     client.set_connection_timeout(3, 0);
     client.set_read_timeout(body ? 33 : 3, 0);
-    totalTimeout(client, 0);
     client.set_write_timeout(3, 0);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(37);
     std::string payload;
-    httplib::Request message;
-    message.method = body ? "POST" : "GET";
-    message.path = route;
-    if (body) {
-        message.set_header("Content-Type", media);
-        message.body = body->dump();
-    }
-    message.response_handler = [](const httplib::Response& response) {
-        return !response.has_header("Content-Encoding") &&
-               response.get_header_value("Content-Type") == media;
-    };
-    message.content_receiver = [&](const char* bytes, std::size_t count, std::uint64_t, std::uint64_t) {
+    const auto receive = [&](const char* bytes, std::size_t count) {
         if (count > responseBytes - payload.size() || std::chrono::steady_clock::now() >= deadline ||
             (cancelled && cancelled())) {
             return false;
@@ -157,12 +172,15 @@ Json request(const Credentials& tls, const Enrollment& agent, const char* route,
         payload.append(bytes, count);
         return true;
     };
-    auto response = client.send(message);
+    auto response = streamedRequest(client, route, body, receive);
     if (!response) {
         throw std::runtime_error("HTTPS check failed (" + httplib::to_string(response.error()) + ")");
     }
     if (std::chrono::steady_clock::now() >= deadline || (cancelled && cancelled())) {
         throw std::runtime_error("Coordinator check timed out or was cancelled");
+    }
+    if (response->has_header("Content-Encoding") || response->get_header_value("Content-Type") != media) {
+        throw std::runtime_error("Unexpected HTTPS response type");
     }
     const auto decoded = parse(payload, responseBytes);
     version(decoded.at("version"));
@@ -172,38 +190,6 @@ Json request(const Credentials& tls, const Enrollment& agent, const char* route,
         throw std::runtime_error("Agent returned " + Json(reason).dump(-1, ' ', true));
     }
     return decoded;
-}
-
-void boundEvidence(Observation& observation)
-{
-    // Retain positive evidence when its complete listing is too large for the wire.
-    auto exceeds = [](const auto& list) {
-        return list.size() > 256 || std::any_of(list.begin(), list.end(), [](const auto& item) {
-            return item.path.size() > 4096;
-        });
-    };
-    const bool excess = exceeds(observation.exact) || exceeds(observation.visual) ||
-        exceeds(observation.gaps) || std::any_of(observation.gaps.begin(), observation.gaps.end(),
-        [](const auto& item) { return item.reason.size() > 1024; });
-    if (!excess && encode(observation).dump(-1, ' ', false, Json::error_handler_t::replace).size() <
-                   responseBytes - 1024) {
-        return;
-    }
-    if (observation.exact.size() > 1) {
-        observation.exact.resize(1);
-    }
-    if (observation.visual.size() > 1) {
-        observation.visual.resize(1);
-    }
-    observation.gaps = {{{}, "Additional scan evidence exceeds protocol limits."}};
-    if (observation.exact.empty()) {
-        observation.state = VerificationState::unknown;
-    } else if (observation.exact.front().path.size() > 4096) {
-        observation.exact.front().path = "[exact location exceeds protocol path limit]";
-    }
-    if (!observation.visual.empty() && observation.visual.front().path.size() > 4096) {
-        observation.visual.clear();
-    }
 }
 
 void handleVerify(const httplib::Request& request, httplib::Response& response, const AgentConfig& config,
@@ -310,19 +296,27 @@ void serve(const AgentConfig& config, const CancelCheck& cancelled)
     }
 }
 
+bool reliableHttpDeadline() noexcept
+{
+    return hasStreamingDeadline<httplib::SSLClient>;
+}
+
 Coordinator::Coordinator(CoordinatorConfig config) : config_(std::move(config)) {}
 
-std::vector<std::pair<std::string, std::string>> Coordinator::status() const
+std::vector<std::pair<std::string, std::string>> Coordinator::status(const CancelCheck& cancelled) const
 {
     std::vector<std::pair<std::string, std::string>> output;
     for (const auto& agent : config_.agents) {
         try {
-            const auto health = request(config_.tls, agent, "/v1/health", nullptr);
+            if (cancelled && cancelled()) {
+                throw std::runtime_error("Agent status check cancelled");
+            }
+            const auto health = request(config_.tls, agent, "/v1/health", nullptr, cancelled);
             fields(health, {"version", "agent", "status"});
             if (health.at("agent") != agent.id || health.at("status") != "ready") {
                 throw std::runtime_error("Incompatible agent identity or health response");
             }
-            const auto info = request(config_.tls, agent, "/v1/scopes", nullptr);
+            const auto info = request(config_.tls, agent, "/v1/scopes", nullptr, cancelled);
             fields(info, {"version", "agent", "scopes", "visual"});
             if (info.at("agent") != agent.id || !info.at("scopes").is_array() || info.at("scopes").size() > 64) {
                 throw std::runtime_error("Incompatible agent scope response");

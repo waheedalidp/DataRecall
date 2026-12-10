@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DataRecall</title>
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<section id="login" class="login">
+  <form id="login-form" class="panel login-panel">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">D</span><span>DataRecall</span></div>
+    <p class="muted">Deleted Doesn't Always Mean Gone.</p>
+    <h1>Open dashboard</h1>
+    <label for="passcode">Passcode from your DataRecall terminal</label>
+    <input id="passcode" name="passcode" type="password" required maxlength="64" autocomplete="off">
+    <button type="submit" class="primary">Sign in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</section>
+<div id="workspace" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">D</span><span>DataRecall</span></div>
+    <p class="tagline">Deleted Doesn't Always Mean Gone.</p>
+    <nav aria-label="Dashboard">
+      <a href="#overview" data-view="overview"><span aria-hidden="true">▦</span> Overview</a>
+      <a href="#references" data-view="references"><span aria-hidden="true">◇</span> References</a>
+      <a href="#ghost" data-view="ghost"><span aria-hidden="true">◎</span> Ghost copies</a>
+      <a href="#verify" data-view="verify"><span aria-hidden="true">✓</span> Verification</a>
+      <a href="#history" data-view="history"><span aria-hidden="true">◷</span> Resurrection</a>
+      <a href="#agents" data-view="agents"><span aria-hidden="true">▤</span> Storage agents</a>
+      <a href="#lineage" data-view="lineage"><span aria-hidden="true">⌘</span> Data lineage</a>
+      <a href="#report" data-view="report"><span aria-hidden="true">▧</span> Reports</a>
+    </nav>
+    <button id="logout" class="quiet" type="button">Sign out</button>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div class="topbar"><span>Evidence dashboard</span><span class="local">Local session</span></div>
+    <p id="notification" class="notice" role="status" hidden></p>
+    <div id="content"></div>
+  </main>
+</div>
+</body>
+</html>

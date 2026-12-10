@@ -257,6 +257,38 @@ Json encode(const Observation& value)
             {"exact", locations(value.exact)}, {"visual", locations(value.visual)}, {"gaps", gaps}};
 }
 
+void boundEvidence(Observation& observation)
+{
+    // Retain positive evidence when its complete listing is too large for the wire.
+    auto exceeds = [](const auto& list) {
+        return list.size() > 256 || std::any_of(list.begin(), list.end(), [](const auto& item) {
+            return item.path.size() > 4096;
+        });
+    };
+    const bool excess = exceeds(observation.exact) || exceeds(observation.visual) ||
+        exceeds(observation.gaps) || std::any_of(observation.gaps.begin(), observation.gaps.end(),
+        [](const auto& item) { return item.reason.size() > 1024; });
+    if (!excess && encode(observation).dump(-1, ' ', false, Json::error_handler_t::replace).size() <
+                   responseBytes - 1024) {
+        return;
+    }
+    if (observation.exact.size() > 1) {
+        observation.exact.resize(1);
+    }
+    if (observation.visual.size() > 1) {
+        observation.visual.resize(1);
+    }
+    observation.gaps = {{{}, "Additional scan evidence exceeds protocol limits."}};
+    if (observation.exact.empty()) {
+        observation.state = VerificationState::unknown;
+    } else if (observation.exact.front().path.size() > 4096) {
+        observation.exact.front().path = "[exact location exceeds protocol path limit]";
+    }
+    if (!observation.visual.empty() && observation.visual.front().path.size() > 4096) {
+        observation.visual.clear();
+    }
+}
+
 Observation decode(const Json& value)
 {
     fields(value, {"id", "reference", "sha256", "configuration", "scope_id", "identity", "ambiguous",

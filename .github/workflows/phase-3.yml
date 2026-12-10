@@ -19,11 +19,37 @@ jobs:
       - name: Install official Debian development packages
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkg-config python3 openssl libssl-dev libpng-dev libjpeg62-turbo-dev libsqlite3-dev libcpp-httplib-dev nlohmann-json3-dev
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkg-config python3 python3-venv chromium openssl libssl-dev libpng-dev libjpeg62-turbo-dev libsqlite3-dev libcpp-httplib-dev nlohmann-json3-dev
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Prepare browser and pinned HTTPS dependency
+        run: |
+          python3 -m venv /opt/datarecall-browser
+          /opt/datarecall-browser/bin/python -m pip install --index-url https://pypi.org/simple playwright==1.62.0
+          mkdir -p build/ci-httplib
+          python3 - <<'PYTHON'
+          from hashlib import sha256
+          from pathlib import Path
+          from urllib.request import urlopen
+          root = Path("build/ci-httplib")
+          with urlopen("https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.70.0/httplib.h", timeout=45) as source:
+              header = source.read(1024 * 1024 + 1)
+          if sha256(header).hexdigest() != "afeedaf2711c84793bfd09c9a20abf1b67747163f9b0be72f860e93de8ddba55":
+              raise SystemExit("Unexpected upstream cpp-httplib header")
+          (root / "httplib.h").write_bytes(header)
+          (root / "httplibConfig.cmake").write_text(
+              'add_library(httplib::httplib INTERFACE IMPORTED)\n'
+              'set_target_properties(httplib::httplib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}")\n'
+          )
+          (root / "httplibConfigVersion.cmake").write_text(
+              'set(PACKAGE_VERSION "0.70.0")\n'
+              'if(PACKAGE_FIND_VERSION VERSION_LESS_EQUAL PACKAGE_VERSION)\n'
+              '  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n'
+          )
+          PYTHON
+          useradd --create-home datarecall-ci
       - name: Check required dependency failures
         run: |
           check_missing() {
@@ -40,13 +66,24 @@ jobs:
           check_missing decoder 'PNG/JPEG decoding is required.' -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DCMAKE_DISABLE_FIND_PACKAGE_PNG=ON
           check_missing sqlite 'DataRecall database support requires SQLite' -DDATARECALL_REQUIRE_DATABASE=ON -DCMAKE_DISABLE_FIND_PACKAGE_SQLite3=ON
           check_missing networking 'Networking requires SQLite' -DDATARECALL_REQUIRE_NETWORKING=ON -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON
+          check_missing dashboard 'DataRecall dashboard requires' -DDATARECALL_REQUIRE_DASHBOARD=ON -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON
       - name: Build and run CTest
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
             -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON \
+            -DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_BROWSER_TESTS=ON \
+            -DPython3_EXECUTABLE=/opt/datarecall-browser/bin/python "-Dhttplib_DIR=$PWD/build/ci-httplib" \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
           cmake --build build --parallel 2
-          ctest --test-dir build --verbose --output-on-failure
+          chown -R datarecall-ci:datarecall-ci build
+          runuser -u datarecall-ci -- env DATARECALL_CHROMIUM=/usr/bin/chromium DATARECALL_SCREENSHOTS="$PWD/build/dashboard-screenshots" ctest --test-dir build --verbose --output-on-failure
+      - name: Save synthetic dashboard screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-dashboard-screenshots
+          path: build/dashboard-screenshots/datarecall-*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Run AddressSanitizer, leak detection and UndefinedBehaviorSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -54,10 +91,13 @@ jobs:
         run: |
           cmake -S . -B build/sanitized -DCMAKE_BUILD_TYPE=Debug \
             -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON \
+            -DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_BROWSER_TESTS=ON \
+            -DPython3_EXECUTABLE=/opt/datarecall-browser/bin/python "-Dhttplib_DIR=$PWD/build/ci-httplib" \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
           cmake --build build/sanitized --parallel 2
-          ctest --test-dir build/sanitized --verbose --output-on-failure
+          chown -R datarecall-ci:datarecall-ci build/sanitized
+          runuser -u datarecall-ci -- env DATARECALL_CHROMIUM=/usr/bin/chromium ASAN_OPTIONS="$ASAN_OPTIONS" UBSAN_OPTIONS="$UBSAN_OPTIONS" ctest --test-dir build/sanitized --verbose --output-on-failure
 
   windows:
     runs-on: windows-latest
@@ -66,6 +106,16 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install Playwright and Chromium
+        shell: pwsh
+        run: |
+          python -m pip install --index-url https://pypi.org/simple playwright==1.62.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install SQLite and JSON development packages
         shell: pwsh
         run: |
@@ -102,7 +152,8 @@ jobs:
           $root = $roots | Where-Object { $_ -and (Test-Path "$_/bin/openssl.exe") -and (Test-Path "$_/include/openssl/evp.h") } | Select-Object -First 1
           if (-not $root) { throw 'The Windows image has no OpenSSL development files and CLI.' }
           $env:PATH = "$root/bin;$env:PATH"
-          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-Dhttplib_DIR=$env:GITHUB_WORKSPACE/build/ci-httplib" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          $python = (Get-Command python).Source
+          cmake -S . -B build "-DPython3_EXECUTABLE=$python" "-DOPENSSL_ROOT_DIR=$root" "-Dhttplib_DIR=$env:GITHUB_WORKSPACE/build/ci-httplib" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON -DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_BROWSER_TESTS=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

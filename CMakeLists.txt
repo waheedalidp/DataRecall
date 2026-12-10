@@ -150,6 +150,38 @@ elseif(DATARECALL_REQUIRE_NETWORKING)
     message(FATAL_ERROR "Networking requires SQLite, OpenSSL 3 SSL, cpp-httplib 0.18+, and nlohmann-json 3.11+.")
 endif()
 
+option(DATARECALL_REQUIRE_DASHBOARD "Require the local DataRecall dashboard" OFF)
+if(TARGET datarecall_network)
+    find_package(Threads REQUIRED)
+    foreach(asset IN ITEMS index.html dashboard.css dashboard.js)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/assets/${asset}")
+    endforeach()
+    file(READ src/frontend/assets/index.html DASHBOARD_HTML)
+    file(READ src/frontend/assets/dashboard.css DASHBOARD_CSS)
+    file(READ src/frontend/assets/dashboard.js DASHBOARD_JS)
+    foreach(asset IN ITEMS DASHBOARD_HTML DASHBOARD_CSS DASHBOARD_JS)
+        string(REPLACE "\n" ")dr_assets\"\nR\"dr_assets(\n" ${asset} "${${asset}}")
+    endforeach()
+    configure_file(src/frontend/dashboard_assets.hpp.in generated/dashboard_assets.hpp @ONLY)
+    add_library(datarecall_dashboard STATIC src/frontend/dashboard_config.cpp
+        src/frontend/dashboard_evidence.cpp src/frontend/dashboard_server.cpp)
+    target_include_directories(datarecall_dashboard PUBLIC src/frontend PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(datarecall_dashboard PUBLIC datarecall_network PRIVATE
+        ${DATARECALL_HTTP_LIBRARY} OpenSSL::Crypto Threads::Threads)
+    target_compile_definitions(datarecall_dashboard PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+    if(WIN32)
+        target_compile_definitions(datarecall_dashboard PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        if(MSVC)
+            target_compile_options(datarecall_dashboard PRIVATE /utf-8)
+        endif()
+        target_link_libraries(datarecall_dashboard PRIVATE ws2_32 crypt32 OpenSSL::SSL)
+    endif()
+    target_link_libraries(datarecall PRIVATE datarecall_dashboard)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_DASHBOARD)
+elseif(DATARECALL_REQUIRE_DASHBOARD)
+    message(FATAL_ERROR "DataRecall dashboard requires the networking, database and scanner dependencies.")
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(
@@ -258,5 +290,24 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures" "${CMAKE_CURRENT_BINARY_DIR}"
                 "$<BOOL:${DATARECALL_IMAGE_DECODERS}>")
         set_tests_properties(datarecall.network.loopback PROPERTIES TIMEOUT 180)
+    endif()
+    if(TARGET datarecall_dashboard)
+        add_test(NAME datarecall.dashboard.api
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/dashboard/api_test.py"
+                "$<TARGET_FILE:datarecall>" "${DATARECALL_OPENSSL_TOOL}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures" "${CMAKE_CURRENT_BINARY_DIR}")
+        set_tests_properties(datarecall.dashboard.api PROPERTIES TIMEOUT 150)
+        option(DATARECALL_REQUIRE_BROWSER_TESTS "Require Playwright browser integration tests" OFF)
+        execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import playwright"
+            RESULT_VARIABLE DATARECALL_PLAYWRIGHT_STATUS OUTPUT_QUIET ERROR_QUIET)
+        if(DATARECALL_PLAYWRIGHT_STATUS EQUAL 0)
+            add_test(NAME datarecall.dashboard.browser
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/dashboard/browser_test.py"
+                    "$<TARGET_FILE:datarecall>" "${DATARECALL_OPENSSL_TOOL}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures" "${CMAKE_CURRENT_BINARY_DIR}")
+            set_tests_properties(datarecall.dashboard.browser PROPERTIES TIMEOUT 150)
+        elseif(DATARECALL_REQUIRE_BROWSER_TESTS)
+            message(FATAL_ERROR "Playwright is required for dashboard browser integration tests.")
+        endif()
     endif()
 endif()

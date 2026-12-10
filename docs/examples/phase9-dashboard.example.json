@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "database": "/example/private/dashboard.sqlite3",
+  "port": 8765,
+  "inputs": [
+    {"id": "demo-image", "kind": "file", "path": "/example/inputs/reference.png"},
+    {"id": "saved-demo", "kind": "record", "path": "/example/inputs/reference.drr"}
+  ],
+  "scopes": [
+    {"id": "demo-archive", "directory": "/example/demo-archive", "known": []}
+  ],
+  "coordinator": null
+}

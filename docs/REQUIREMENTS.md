@@ -58,3 +58,7 @@
 ## Phase 8 requirements
 
 Require explicitly enrolled agent and coordinator TLS certificates, an operator-selected allowlist, bounded protocol parsing, durable replay protection, and correlated remote evidence. A transport or authentication failure produces unknown. Use per-agent timelines with conservative clock checks. Retain separate local and remote evidence and keep the executable's local commands available when networking dependencies are unavailable.
+
+## Phase 9 requirements
+
+Require a local authenticated session, strict Host and Origin checks, CSRF protection, a restricted offline asset bundle, and operator-approved input and scope IDs. Render untrusted evidence as text. Keep scan and event logic in C++. Require an overall HTTPS timeout for dashboard-triggered remote verification. Scope percentages and reports to a selected run and policy.

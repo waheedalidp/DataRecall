@@ -1,0 +1,7 @@
+#pragma once
+
+namespace datarecall::dashboard::assets {
+inline constexpr char index[] = R"dr_assets(@DASHBOARD_HTML@)dr_assets";
+inline constexpr char css[] = R"dr_assets(@DASHBOARD_CSS@)dr_assets";
+inline constexpr char js[] = R"dr_assets(@DASHBOARD_JS@)dr_assets";
+}
