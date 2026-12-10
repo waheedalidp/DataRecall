@@ -1,4 +1,5 @@
 """Phase 8 integration over real loopback mTLS using only temporary keys and synthetic files."""
+from contextlib import closing
 import hashlib
 import http.client
 import json
@@ -147,7 +148,7 @@ def exercise(root):
     sha = hashlib.sha256(original.read_bytes()).hexdigest()
     reference = init_reference(root, db, original)
     original.unlink()
-    with sqlite3.connect(db) as handle:
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as handle:
         assert handle.execute("PRAGMA user_version").fetchone() == (1,)
     config_path = root / "coordinator.json"
     settings = {"version": 1, "tls": tls(root, "coordinator"), "database": str(db),
@@ -270,7 +271,7 @@ def exercise(root):
         assert "CONFIRMED_REAPPEARANCE" not in repeat
         history = run("coordinator", "history", db, token="CONFIRMED_REAPPEARANCE")
         assert history.count("CONFIRMED_REAPPEARANCE") == 1
-        with sqlite3.connect(db) as handle:
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as handle:
             assert handle.execute("PRAGMA user_version").fetchone() == (2,)
             assert handle.execute("SELECT count(*) FROM remote_evidence").fetchone() == (8,)
         run("db", "references", db, token="References on page: 1")

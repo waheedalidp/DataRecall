@@ -48,7 +48,7 @@ The optional database module implements the Phase 6 ObservationStore contract wi
 | `src/database/` | Persist references, runs, scoped observations, evidence, and assessments in SQLite. |
 | `src/frontend/` | Present evidence, storage states, and coverage gaps to the user. |
 
-The other module directories remain reserved for their planned implementations. The terminal frontend will present evidence supplied by the verification modules, and verification will consume observations collected through the scanning and networking boundaries. This gives the test suite entry points for checking evidence handling independently of terminal formatting.
+The terminal CLI presents evidence supplied by verification and networking modules. Tests can exercise evidence handling independently of terminal formatting. The frontend directory is reserved for the Phase 9 dashboard.
 
 ## Storage states
 

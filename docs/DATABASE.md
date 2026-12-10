@@ -99,10 +99,6 @@ Measured on Linux with GCC `-O2` and SQLite 3.46.1. Timings are milliseconds. Fi
 
 SQLite was faster for the 10-record append and filtered page at 1,000 and 4,000 records. The snapshot was faster for initial creation and full loads, and used less disk space at every size. Initial SQLite creation includes schema creation and saving a reference. Run `benchmark_database` from the build directory to repeat the comparison.
 
-## Phase 8 integration
-
-A future authenticated storage-agent interface can submit validated observations alongside agent identity, request ID, authorization provenance, and agent timestamps. The database can store those records under the existing reference, scope, and run relationships after the verification boundary validates the message and its provenance. Stable IDs support deduplication. Peer authorization, authenticated transport, replay protection, and clock reconciliation belong to Phase 8.
-
 ## Viva questions
 
 - Why do reference IDs remain distinct when SHA-256 values are equal?
