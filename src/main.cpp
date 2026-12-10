@@ -15,6 +15,9 @@
 #ifdef DATARECALL_HAS_HISTORY
 #include "history_cli.hpp"
 #endif
+#ifdef DATARECALL_HAS_DATABASE
+#include "database_cli.hpp"
+#endif
 
 namespace {
 
@@ -61,6 +64,9 @@ int main(int argc, char* argv[])
     const bool historyCommand = command == L"history";
     const bool eventsCommand = command == L"events";
 #endif
+#ifdef DATARECALL_HAS_DATABASE
+    const bool databaseCommand = command == L"db";
+#endif
 #else
     const std::string_view command(argv[1]);
     const bool scanCommand = command == "scan";
@@ -75,6 +81,9 @@ int main(int argc, char* argv[])
     const bool observeCommand = command == "observe";
     const bool historyCommand = command == "history";
     const bool eventsCommand = command == "events";
+#endif
+#ifdef DATARECALL_HAS_DATABASE
+    const bool databaseCommand = command == "db";
 #endif
 #endif
     try {
@@ -100,6 +109,11 @@ int main(int argc, char* argv[])
                                                 {argv + 2, argv + argc});
         }
 #endif
+#ifdef DATARECALL_HAS_DATABASE
+        if (databaseCommand) {
+            return datarecall::runDatabase({argv + 2, argv + argc});
+        }
+#endif
     } catch (const std::exception& error) {
         std::cerr << "DataRecall: " << error.what() << '\n';
         return EXIT_FAILURE;
@@ -115,6 +129,9 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_HISTORY
     std::cerr << "       datarecall observe RECORD.drr DIRECTORY [DIRECTORY ...] --history HISTORY.drh\n"
               << "       datarecall history|events HISTORY.drh\n";
+#endif
+#ifdef DATARECALL_HAS_DATABASE
+    std::cerr << "       datarecall db COMMAND DATABASE.sqlite3 [ARGUMENTS]\n";
 #endif
 #else
     static_cast<void>(argv);

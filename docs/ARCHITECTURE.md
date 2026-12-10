@@ -30,6 +30,10 @@ Guarded file registration captures a bounded, versioned reference record and cre
 
 The scanner passes guarded directory identity through copy and verification evidence. The history engine derives stable configuration keys and assesses earlier comparable observations. `ObservationStore` separates the timeline from local storage. The file implementation validates bounded snapshots and publishes append transactions under a sibling lock. See the [resurrection guide](RESURRECTION_DETECTION.md).
 
+## Phase 7 SQLite evidence storage
+
+The optional database module implements the Phase 6 ObservationStore contract with SQLite. A transaction records a run and its scoped evidence and assessments together. The shared classifier reads earlier observations through a reference and scope index. Legacy file formats remain available. See the [database guide](DATABASE.md) for the relational model and backup workflow.
+
 ## Module boundaries
 
 | Directory | Responsibility |
@@ -41,7 +45,7 @@ The scanner passes guarded directory identity through copy and verification evid
 | `src/deletion_verification/` | Evaluate evidence against the requested deletion scope and assign a storage state. |
 | `src/resurrection_detection/` | Persist authorized observations and classify comparable exact or visual reappearances. |
 | `src/networking/` | Communicate with explicitly authorized, authenticated storage servers. |
-| `src/database/` | Persist scoped observations and the history needed for later comparisons. |
+| `src/database/` | Persist references, runs, scoped observations, evidence, and assessments in SQLite. |
 | `src/frontend/` | Present evidence, storage states, and coverage gaps to the user. |
 
 The other module directories remain reserved for their planned implementations. The terminal frontend will present evidence supplied by the verification modules, and verification will consume observations collected through the scanning and networking boundaries. This gives the test suite entry points for checking evidence handling independently of terminal formatting.

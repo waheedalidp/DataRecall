@@ -86,8 +86,11 @@ bool samePolicy(const Observation& a, const Observation& b)
            a.threshold == b.threshold && a.perceptual == b.perceptual;
 }
 
-EventAssessment assess(const std::vector<Observation>& records, const Observation& current,
-                       const dsa::DoublyLinkedList* past)
+
+}  // namespace
+
+EventAssessment assessObservation(const Observation& current,
+                                  const std::function<const Observation*()>& nextEarlier)
 {
     EventAssessment event;
     if (current.exact.empty() && current.visual.empty()) {
@@ -100,49 +103,47 @@ EventAssessment assess(const std::vector<Observation>& records, const Observatio
     }
 
     bool priorVisual = false;
-    if (past) {
-        for (const auto& position : past->backward()) {
-            const auto& earlier = records[static_cast<std::size_t>(std::stoull(position))];
-            if (!samePolicy(earlier, current) || earlier.identityAmbiguous ||
-                (earlier.identity && !(*earlier.identity == *current.identity)) ||
-                earlier.completedMs >= current.startedMs) {
-                event.explanation = "Earlier evidence has an incompatible reference, policy, scope identity, or time.";
-                return event;
-            }
-            if (!earlier.identity && !earlier.exact.empty()) {
-                event.explanation = "An earlier exact match could not be tied to a stable scope identity.";
-                return event;
-            }
-            if (!earlier.exact.empty()) {
-                if (!current.exact.empty()) {
-                    event.type = HistoryEvent::stillPresent;
-                    event.explanation = "An earlier exact match was observed without a later verified absence.";
-                } else {
-                    event.explanation = "A visual candidate follows an exact observation without a new absence baseline.";
-                }
-                return event;
-            }
-            if (completeAbsence(earlier)) {
-                if (current.exact.empty() && priorVisual) {
-                    event.explanation = "A visual candidate was already observed after this absence baseline.";
-                    return event;
-                }
-                event.type = current.exact.empty() ? HistoryEvent::possibleVisualReappearance
-                                                   : HistoryEvent::confirmedReappearance;
-                event.absenceId = earlier.id;
-                event.intervalStartMs = earlier.startedMs;
-                event.intervalEndMs = current.completedMs;
-                event.explanation = current.exact.empty()
-                    ? "A possible visual match follows a comparable verified absence and requires review."
-                    : "Exact content was observed after comparable verified absence within this scope.";
-                if (event.evidenceGap) {
-                    event.explanation += " Intervening incomplete observations do not narrow this interval.";
-                }
-                return event;
-            }
-            event.evidenceGap = true;
-            priorVisual = priorVisual || !earlier.visual.empty();
+    while (const auto* record = nextEarlier()) {
+        const auto& earlier = *record;
+        if (!samePolicy(earlier, current) || earlier.identityAmbiguous ||
+            (earlier.identity && !(*earlier.identity == *current.identity)) ||
+            earlier.completedMs >= current.startedMs) {
+            event.explanation = "Earlier evidence has an incompatible reference, policy, scope identity, or time.";
+            return event;
         }
+        if (!earlier.identity && !earlier.exact.empty()) {
+            event.explanation = "An earlier exact match could not be tied to a stable scope identity.";
+            return event;
+        }
+        if (!earlier.exact.empty()) {
+            if (!current.exact.empty()) {
+                event.type = HistoryEvent::stillPresent;
+                event.explanation = "An earlier exact match was observed without a later verified absence.";
+            } else {
+                event.explanation = "A visual candidate follows an exact observation without a new absence baseline.";
+            }
+            return event;
+        }
+        if (completeAbsence(earlier)) {
+            if (current.exact.empty() && priorVisual) {
+                event.explanation = "A visual candidate was already observed after this absence baseline.";
+                return event;
+            }
+            event.type = current.exact.empty() ? HistoryEvent::possibleVisualReappearance
+                                               : HistoryEvent::confirmedReappearance;
+            event.absenceId = earlier.id;
+            event.intervalStartMs = earlier.startedMs;
+            event.intervalEndMs = current.completedMs;
+            event.explanation = current.exact.empty()
+                ? "A possible visual match follows a comparable verified absence and requires review."
+                : "Exact content was observed after comparable verified absence within this scope.";
+            if (event.evidenceGap) {
+                event.explanation += " Intervening incomplete observations do not narrow this interval.";
+            }
+            return event;
+        }
+        event.evidenceGap = true;
+        priorVisual = priorVisual || !earlier.visual.empty();
     }
     if (!current.exact.empty()) {
         event.type = HistoryEvent::firstDiscovery;
@@ -152,8 +153,6 @@ EventAssessment assess(const std::vector<Observation>& records, const Observatio
     }
     return event;
 }
-
-}  // namespace
 
 std::string observationDigest(const std::string& bytes)
 {
@@ -290,10 +289,6 @@ std::string_view historyEventName(HistoryEvent event) noexcept
 
 void validateAppend(const std::vector<Observation>& previous, const std::vector<Observation>& added)
 {
-    constexpr std::size_t limit = 4096;
-    if (previous.size() > limit || added.size() > limit - previous.size()) {
-        throw std::invalid_argument("History observation limit reached");
-    }
     dsa::HashTable ids;
     std::int64_t completed = 0;
     for (const auto* group : {&previous, &added}) {
@@ -319,7 +314,14 @@ std::vector<EventAssessment> assessTimeline(const std::vector<Observation>& time
     for (std::size_t index = 0; index < timeline.size(); ++index) {
         const auto& value = timeline[index];
         const auto key = value.referenceId + value.scopeId;
-        results.push_back(assess(timeline, value, timelines.search(key)));
+        const auto* past = timelines.search(key);
+        const auto positions = past && (!value.exact.empty() || !value.visual.empty())
+            ? past->backward() : std::vector<std::string>{};
+        std::size_t position = 0;
+        results.push_back(assessObservation(value, [&]() -> const Observation* {
+            return position == positions.size() ? nullptr
+                : &timeline[static_cast<std::size_t>(std::stoull(positions[position++]))];
+        }));
         timelines.insert(key, std::to_string(index));
     }
     return results;

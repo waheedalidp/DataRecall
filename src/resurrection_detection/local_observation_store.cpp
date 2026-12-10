@@ -29,6 +29,7 @@ namespace fs = std::filesystem;
 constexpr std::string_view magic = "DATARECALL-HISTORY 1\n";
 constexpr std::size_t maxBytes = 8 * 1024 * 1024;
 constexpr std::size_t checksumBytes = 64;
+constexpr std::size_t maxSnapshotRecords = 4096;
 
 [[noreturn]] void corrupt()
 {
@@ -261,7 +262,7 @@ std::vector<Observation> decode(std::string bytes)
     if (in.raw(magic.size()) != magic) {
         corrupt();
     }
-    const auto count = in.bound(4096);
+    const auto count = in.bound(maxSnapshotRecords);
     std::vector<Observation> records;
     for (std::size_t index = 0; index < count; ++index) {
         records.push_back(decodeObservation(in));
@@ -471,6 +472,9 @@ std::vector<EventAssessment> LocalObservationStore::append(const std::vector<Obs
     lockName += ".lock";
     const HistoryLock lock(folder.guardedPath() / lockName);
     auto timeline = loadLocked(folder, file_.filename());
+    if (added.size() > maxSnapshotRecords - timeline.size()) {
+        throw std::invalid_argument("Local snapshot observation limit reached");
+    }
     validateAppend(timeline, added);
     const auto start = timeline.size();
     timeline.insert(timeline.end(), added.begin(), added.end());

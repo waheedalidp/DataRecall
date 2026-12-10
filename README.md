@@ -2,7 +2,7 @@
 
 **Deleted Doesn't Always Mean Gone.**
 
-DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG. Phase 5 saves local reference fingerprints and verifies explicitly authorized scopes even after the original is gone. Phase 6 stores local observations and detects comparable reappearances.
+DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG. Phase 5 saves local reference fingerprints and verifies explicitly authorized scopes even after the original is gone. Phase 6 stores local observations and detects comparable reappearances. Phase 7 adds optional SQLite evidence storage.
 
 ## Prerequisites
 
@@ -88,6 +88,12 @@ Run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase5.sh` for the Lin
 
 Supply a private history path and only directories you explicitly authorize. Use `--policy visual` to request perceptual checks. Linux without CMake can run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase6.sh` and use `./build/phase6/datarecall`.
 
+### Phase 7 SQLite evidence
+
+Configure with `-DDATARECALL_REQUIRE_DATABASE=ON` to require SQLite 3.37 or later. Create a private directory before running `datarecall db init private/evidence.sqlite3`. Import a saved `.drr` reference and run `db observe` with its ID and explicitly authorized directories. Use `db history` and `db events` to check persisted evidence. See the database guide for recovering a backup and importing legacy history.
+
+On Linux without CMake, run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase7.sh`.
+
 ### Expected terminal output without arguments
 
 ```text
@@ -105,6 +111,7 @@ Welcome to DataRecall.
 - [File scanner and fingerprinting](docs/FILE_SCANNER.md)
 - [Saved references and deletion verification](docs/DELETION_VERIFICATION.md)
 - [Observation history and resurrection detection](docs/RESURRECTION_DETECTION.md)
+- [SQLite evidence storage](docs/DATABASE.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Development rules](AGENTS.md)

@@ -46,9 +46,9 @@ The Phase 5 scanner still uses the exact HashTable and DoublyLinkedList, directo
 
 For `N` observations and `B` serialized bytes, bounded file reads, checksums and snapshot writes take **O(B)** time and space. Hash lookup is expected **O(1)** and worst-case **O(N)**. Appending positions checks for duplicates within a chain of locations. Replay can inspect a reference-and-scope history in reverse for each candidate and takes **O(N²)** worst-case time. The in-memory records, index and assessment list use **O(N + B)** space. File scanning and BK-tree complexities are inherited from the [verification guide](DELETION_VERIFICATION.md).
 
-## Phase 7 integration
+## SQLite integration
 
-`ObservationStore` exposes checked chronological load and transactional batch append. A future SQLite implementation can enforce uniqueness and time ordering within a transaction and use a reference-and-scope index for timeline queries. Preserve recorded evidence and reuse the same comparison rules. Phase 6 stores local snapshots through the file implementation.
+`ObservationStore` exposes checked chronological load and transactional batch append. Phase 7 implements the interface with SQLite transactions and a reference-and-scope index. The local snapshot still uses its original limits. See the [database guide](DATABASE.md) for migration and retrieval.
 
 ## Viva questions
 
