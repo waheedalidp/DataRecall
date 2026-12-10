@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Check required dependency failures
         run: |
           check_missing() {
@@ -64,11 +65,32 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install SQLite and TLS development packages with vcpkg
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install SQLite and JSON development packages
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static-md "cpp-httplib[core,openssl]:x64-windows-static-md" nlohmann-json:x64-windows-static-md
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static-md nlohmann-json:x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare pinned upstream HTTPS header
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:GITHUB_WORKSPACE 'build/ci-httplib'
+          New-Item -ItemType Directory -Path $package -Force | Out-Null
+          $header = Join-Path $package 'httplib.h'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.70.0/httplib.h' -OutFile $header -TimeoutSec 60
+          if ((Get-FileHash -Algorithm SHA256 $header).Hash -ine 'afeedaf2711c84793bfd09c9a20abf1b67747163f9b0be72f860e93de8ddba55') {
+            throw 'Downloaded cpp-httplib header did not match the pinned release checksum.'
+          }
+          @'
+          add_library(httplib::httplib INTERFACE IMPORTED)
+          set_target_properties(httplib::httplib PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}")
+          '@ | Set-Content -Path (Join-Path $package 'httplibConfig.cmake') -Encoding ascii
+          @'
+          set(PACKAGE_VERSION "0.70.0")
+          if(PACKAGE_FIND_VERSION VERSION_LESS_EQUAL PACKAGE_VERSION)
+              set(PACKAGE_VERSION_COMPATIBLE TRUE)
+          endif()
+          '@ | Set-Content -Path (Join-Path $package 'httplibConfigVersion.cmake') -Encoding ascii
       - name: Build and run CTest
         shell: pwsh
         run: |
@@ -77,10 +99,10 @@ jobs:
           if ($openssl) {
             $roots += Split-Path (Split-Path $openssl.Source -Parent) -Parent
           }
-          $root = $roots | Where-Object { $_ -and (Test-Path "$_/bin/openssl.exe") } | Select-Object -First 1
-          if (-not $root) { throw 'The Windows image has no OpenSSL CLI for temporary test certificates.' }
-          Remove-Item Env:OPENSSL_ROOT_DIR -ErrorAction SilentlyContinue
-          cmake -S . -B build "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          $root = $roots | Where-Object { $_ -and (Test-Path "$_/bin/openssl.exe") -and (Test-Path "$_/include/openssl/evp.h") } | Select-Object -First 1
+          if (-not $root) { throw 'The Windows image has no OpenSSL development files and CLI.' }
+          $env:PATH = "$root/bin;$env:PATH"
+          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-Dhttplib_DIR=$env:GITHUB_WORKSPACE/build/ci-httplib" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
