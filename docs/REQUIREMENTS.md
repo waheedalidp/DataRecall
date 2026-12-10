@@ -41,6 +41,12 @@
 - Compare chronological compatible observations, retain gaps, and report reappearance episodes without duplicate alerts for an existing copy.
 - Persist bounded local history with validation, locking and atomic protection against interrupted writes.
 
+## Phase 7 acceptance
+
+- Persist references, verification runs, scoped evidence, and event assessments in versioned SQLite tables.
+- Use bound statements, enforce relational constraints, and provide transactional imports and backup.
+- Preserve Phase 6 assessment semantics for identical timelines and provide bounded indexed history queries.
+
 ## Requirements for later phases
 - Communicate with multiple explicitly authorized storage servers and authenticate responses before using them as evidence.
 - Report ghost copies, deletion verification, and resurrection only when backed by observations. Never generate fake verification results.

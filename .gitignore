@@ -14,3 +14,7 @@
 *.[dD][rR][hH]
 *.[dD][rR][hH].lock
 *.[dD][rR][hH].tmp.*
+*.[sS][qQ][lL][iI][tT][eE]3
+*.[sS][qQ][lL][iI][tT][eE]3-journal
+*.[sS][qQ][lL][iI][tT][eE]3-wal
+*.[sS][qQ][lL][iI][tT][eE]3-shm

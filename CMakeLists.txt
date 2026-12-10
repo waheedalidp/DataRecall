@@ -98,6 +98,22 @@ if(DATARECALL_REQUIRE_IMAGE_DECODERS AND NOT DATARECALL_IMAGE_DECODERS)
     message(FATAL_ERROR "PNG/JPEG decoding is required. Enable the scanner and provide WIC or the libpng and libjpeg-turbo development files.")
 endif()
 
+option(DATARECALL_REQUIRE_DATABASE "Require SQLite evidence storage" OFF)
+if(TARGET datarecall_history)
+    find_package(SQLite3 3.37 QUIET)
+endif()
+if(TARGET datarecall_history AND SQLite3_FOUND)
+    add_library(datarecall_database STATIC src/database/sqlite_connection.cpp
+        src/database/sqlite_observation_store.cpp)
+    target_include_directories(datarecall_database PUBLIC src/database)
+    target_link_libraries(datarecall_database PUBLIC datarecall_history SQLite::SQLite3)
+    target_sources(datarecall PRIVATE src/database/database_cli.cpp)
+    target_link_libraries(datarecall PRIVATE datarecall_database)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_DATABASE)
+elseif(DATARECALL_REQUIRE_DATABASE)
+    message(FATAL_ERROR "DataRecall database support requires SQLite 3.37 or later and the scanner and history modules.")
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(
@@ -178,5 +194,19 @@ if(BUILD_TESTING)
                 "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
                 "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/history/cli_test.cmake")
+    endif()
+    if(TARGET datarecall_database)
+        add_executable(test_database tests/database/test_database.cpp)
+        target_include_directories(test_database PRIVATE tests/dsa tests/verification tests/history)
+        target_link_libraries(test_database PRIVATE datarecall_database)
+        add_test(NAME datarecall.database.store COMMAND test_database)
+        add_executable(benchmark_database tests/database/benchmark_database.cpp)
+        target_include_directories(benchmark_database PRIVATE tests/verification tests/history)
+        target_link_libraries(benchmark_database PRIVATE datarecall_database)
+        add_test(NAME datarecall.database.cli
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
+                "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/database/cli_test.cmake")
     endif()
 endif()

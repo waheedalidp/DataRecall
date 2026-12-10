@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -73,6 +74,9 @@ public:
 };
 
 std::string_view historyEventName(HistoryEvent event) noexcept;
+// The callback yields earlier observations for the same reference and scope, newest first.
+EventAssessment assessObservation(const Observation& current,
+                                  const std::function<const Observation*()>& nextEarlier);
 std::vector<EventAssessment> assessTimeline(const std::vector<Observation>& timeline);
 void validateAppend(const std::vector<Observation>& previous, const std::vector<Observation>& added);
 

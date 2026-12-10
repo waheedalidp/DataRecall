@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install image decoder development packages
+      - name: Install SQLite and image decoder development packages
         run: |
           source_list=/etc/apt/sources.list.d/ubuntu.sources
           if [[ ! -s "$source_list" ]]; then
@@ -23,8 +23,8 @@ jobs:
           fi
           apt_sources=(-o "Dir::Etc::sourcelist=$source_list" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" update
-          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends libpng-dev libjpeg-turbo8-dev
-          pkg-config --modversion libpng libjpeg
+          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends libpng-dev libjpeg-turbo8-dev libsqlite3-dev
+          pkg-config --modversion libpng libjpeg sqlite3
       - name: Verify required-decoder configuration fails closed
         run: |
           if cmake -S . -B build/missing-decoder \
@@ -34,14 +34,22 @@ jobs:
             exit 1
           fi
           grep -F 'PNG/JPEG decoding is required.' "$RUNNER_TEMP/missing-decoder.log"
+      - name: Verify required SQLite configuration fails closed
+        run: |
+          if cmake -S . -B build/missing-sqlite -DDATARECALL_REQUIRE_DATABASE=ON \
+              -DCMAKE_DISABLE_FIND_PACKAGE_SQLite3=ON > "$RUNNER_TEMP/missing-sqlite.log" 2>&1; then
+            echo "Required SQLite configuration unexpectedly succeeded"
+            exit 1
+          fi
+          grep -F 'DataRecall database support requires SQLite' "$RUNNER_TEMP/missing-sqlite.log"
       - name: Build and run CTest
         run: |
           pkg-config --modversion libcrypto
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
-            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON \
+            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
           cmake --build build --parallel
-          cmake --build build --target test_local_observation_store
+          cmake --build build --target test_database
           ctest --test-dir build --verbose --output-on-failure
       - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
         env:
@@ -49,7 +57,7 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1
           DATARECALL_REQUIRE_IMAGE_DECODERS: '1'
         run: |
-          ./scripts/verify-phase6.sh build/sanitized -g -O1 -fsanitize=address,undefined \
+          ./scripts/verify-phase7.sh build/sanitized -g -O1 -fsanitize=address,undefined \
             -fno-omit-frame-pointer -fno-pie -no-pie
 
   windows:
@@ -58,6 +66,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install SQLite development package
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static-md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and run CTest
         shell: pwsh
         run: |
@@ -70,10 +83,10 @@ jobs:
             Select-Object -First 1
           if (-not $root) { throw 'The Windows image has no preinstalled OpenSSL development files.' }
           $env:PATH = "$root/bin;$env:PATH"
-          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON
+          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Debug --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Debug --target test_local_observation_store
+          cmake --build build --config Debug --target test_database
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Debug --verbose --output-on-failure

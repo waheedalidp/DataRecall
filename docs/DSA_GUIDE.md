@@ -147,3 +147,7 @@ Saved-mode searches reuse the exact HashTable and DoublyLinkedList and the visua
 ## Phase 6 observation timelines
 
 Custom HashTables validate observation IDs and index observations by saved reference and scope. Their DoublyLinkedLists preserve chronological positions and allow reverse traversal for comparisons. The existing scanner and image indexes supply exact and visual evidence. See the [resurrection guide](RESURRECTION_DETECTION.md) for lookup and persistence complexity.
+
+## Phase 7 persistent indexes
+
+SQLite uses internal B-tree indexes for durable reference and scope queries. The same Phase 6 classifier consumes retrieved observations. The manually implemented scanner and snapshot timeline structures still serve their original roles. See the [database guide](DATABASE.md) for query complexity and measured storage costs.
