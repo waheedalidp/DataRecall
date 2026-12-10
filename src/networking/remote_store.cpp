@@ -198,11 +198,32 @@ void RemoteStore::migrate() const
     Transaction transaction(connection);
     db::checkEvidenceSchema(connection);
     Statement version(connection, "PRAGMA user_version");
-    if (version.row() && version.integer(0, 1, 2) == db::schemaVersion) {
+    if (version.row() && version.integer(0, 1, db::reportSchemaVersion) == db::schemaVersion) {
         for (const auto& table : db::remoteSchema) {
             connection.exec(table.sql);
         }
         connection.exec("PRAGMA user_version=2");
+    }
+    db::checkEvidenceSchema(connection, true);
+    transaction.commit();
+}
+
+void RemoteStore::enableReports() const
+{
+    migrate();
+    const Connection connection(file_, db::OpenMode::existing, {});
+    Transaction transaction(connection);
+    db::checkEvidenceSchema(connection, true);
+    bool migrateReports = false;
+    {
+        Statement version(connection, "PRAGMA user_version");
+        migrateReports = version.row() && version.integer(0, 2, db::reportSchemaVersion) == db::remoteSchemaVersion;
+    }
+    if (migrateReports) {
+        for (const auto& table : db::reportSchema) {
+            connection.exec(table.sql);
+        }
+        connection.exec("PRAGMA user_version=3");
     }
     db::checkEvidenceSchema(connection, true);
     transaction.commit();
@@ -242,10 +263,13 @@ bool RemoteStore::reserve(std::string_view requestId, std::int64_t sent, std::in
     return accepted;
 }
 
-void RemoteStore::append(std::vector<RemoteCheck>& reports) const
+void RemoteStore::append(std::vector<RemoteCheck>& reports, std::string_view runId) const
 {
     if (reports.empty() || reports.size() > 64) {
         throw std::invalid_argument("Remote check batch must have 1 to 64 results");
+    }
+    if (!runId.empty() && !hex(runId, 32)) {
+        throw std::invalid_argument("Invalid distributed run identifier");
     }
     const Connection connection(file_, db::OpenMode::existing, {});
     Transaction transaction(connection);
@@ -295,11 +319,84 @@ void RemoteStore::append(std::vector<RemoteCheck>& reports) const
         insert.done();
         insert.reset();
     }
+    if (!runId.empty()) {
+        Statement run(connection, "INSERT INTO distributed_runs(id) VALUES(?)");
+        run.bind(1, runId);
+        run.done();
+        Statement link(connection, "INSERT INTO distributed_run_checks(run_id,ordinal,request_id) VALUES(?,?,?)");
+        const auto& first = validated.front();
+        std::set<std::string> scopes;
+        for (std::size_t i = 0; i < validated.size(); ++i) {
+            const auto& row = validated[i];
+            if (row.referenceId != first.referenceId || row.policy != first.policy ||
+                row.threshold != first.threshold || !scopes.insert(row.stableScopeId()).second) {
+                throw std::invalid_argument("Distributed run contains inconsistent evidence");
+            }
+            link.bind(1, runId);
+            link.bind(2, static_cast<std::int64_t>(i));
+            link.bind(3, row.requestId);
+            link.done();
+            link.reset();
+        }
+    }
     transaction.commit();
     for (std::size_t i = 0; i < reports.size(); ++i) {
         validated[i].assessment = std::move(assessments[i]);
     }
     reports = std::move(validated);
+}
+
+std::vector<RemoteCheck> RemoteStore::report(std::string_view runId) const
+{
+    if (!hex(runId, 32)) {
+        throw std::invalid_argument("Invalid distributed run identifier");
+    }
+    const Connection connection(file_, db::OpenMode::existing, {});
+    const Transaction transaction(connection, false);
+    db::checkEvidenceSchema(connection, true);
+    const auto sql = std::string(columns) +
+        " WHERE request_id=(SELECT request_id FROM distributed_run_checks WHERE run_id=?1 AND ordinal=?2)";
+    Statement count(connection, "SELECT count(*) FROM distributed_run_checks WHERE run_id=?");
+    count.bind(1, runId);
+    if (!count.row()) {
+        throw std::runtime_error("Missing distributed report count");
+    }
+    const auto size = count.integer(0, 0, 64);
+    Statement check(connection, sql.c_str());
+    std::vector<RemoteCheck> rows;
+    std::set<std::string> scopes;
+    for (std::int64_t i = 0; i < size; ++i) {
+        check.bind(1, runId);
+        check.bind(2, i);
+        if (!check.row()) {
+            throw std::runtime_error("Incomplete distributed report evidence");
+        }
+        auto row = readCheck(check);
+        if ((!rows.empty() && (row.referenceId != rows.front().referenceId || row.policy != rows.front().policy ||
+                              row.threshold != rows.front().threshold)) ||
+            !scopes.insert(row.stableScopeId()).second) {
+            throw std::runtime_error("Inconsistent distributed report evidence");
+        }
+        rows.push_back(std::move(row));
+        check.reset();
+    }
+    return rows;
+}
+
+std::optional<std::string> RemoteStore::latestReportId() const
+{
+    const Connection connection(file_, db::OpenMode::existing, {});
+    const Transaction transaction(connection, false);
+    db::checkEvidenceSchema(connection, true);
+    Statement query(connection, "SELECT id FROM distributed_runs ORDER BY seq DESC LIMIT 1");
+    if (!query.row()) {
+        return std::nullopt;
+    }
+    const auto id = query.text(0, 32);
+    if (!hex(id, 32)) {
+        throw std::runtime_error("Invalid persisted distributed run identifier");
+    }
+    return id;
 }
 
 std::vector<RemoteCheck> RemoteStore::history(std::size_t limit, std::size_t offset) const

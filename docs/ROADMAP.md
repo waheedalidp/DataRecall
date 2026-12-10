@@ -13,4 +13,4 @@
 | 9. Mobile-friendly dashboard | Present scope, evidence, and coverage in a responsive interface. |
 | 10. Final integration and security testing | Verify the complete workflow and its security boundaries. |
 
-Phases 1 through 9 are implemented. Phase 10 requires explicit authorization.
+All ten development phases are implemented for final review. Portable release candidates are verified through CI. An official tag and release remain subject to owner approval. Physical Windows 10 and cross-device VM checks remain pending.

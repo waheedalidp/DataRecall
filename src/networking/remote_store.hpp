@@ -29,9 +29,12 @@ class RemoteStore {
 public:
     explicit RemoteStore(std::filesystem::path file);
     void migrate() const;
+    void enableReports() const;
     // Uses a durable ledger so accepted requests cannot be replayed after restart.
     bool reserve(std::string_view requestId, std::int64_t sent, std::int64_t now) const;
-    void append(std::vector<RemoteCheck>& reports) const;
+    void append(std::vector<RemoteCheck>& reports, std::string_view runId = {}) const;
+    std::vector<RemoteCheck> report(std::string_view runId) const;
+    std::optional<std::string> latestReportId() const;
     std::vector<RemoteCheck> history(std::size_t limit = 50, std::size_t offset = 0) const;
 
 private:

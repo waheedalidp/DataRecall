@@ -4,6 +4,13 @@
 
 DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG. Phase 5 saves local reference fingerprints and verifies explicitly authorized scopes even after the original is gone. Phase 6 stores local observations and detects comparable reappearances. Phase 7 adds optional SQLite evidence storage.
 
+
+## Release candidate quick start
+
+Download your platform artifact from the final PR's successful private Actions run. Verify the SHA-256 file against the inner archive, extract the entire archive and run Start-DataRecall with an explicitly selected private demo parent. Open the loopback URL printed in the terminal and enter its separate passcode. The package includes generated image fixtures for the demo. See the [Windows and Linux user guide](docs/final/USER_GUIDE.md).
+
+The [final project report](docs/final/PROJECT_REPORT.md), [demo guide](docs/final/DEMONSTRATION_GUIDE.md), [testing report](docs/final/TESTING_REPORT.md) and [DSA explanation](docs/final/DSA_EXPLANATION.md) accompany the release candidate.
+
 ## Prerequisites
 
 - CMake 3.20 or newer, including CTest.

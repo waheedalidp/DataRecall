@@ -115,3 +115,7 @@ A coordinator or agent validates the exact Phase 7 schema before adding networki
 ## Phase 9 dashboard queries
 
 The dashboard uses bounded history pages and a validated run ID filter to rebuild local reports. The default CLI ordering remains chronological. Dashboard checks call the same transactional append API and use the same event comparison rules. Remote evidence retains the Phase 8 schema. See the [dashboard guide](DASHBOARD.md).
+
+## Phase 10 distributed report grouping
+
+Dashboard startup migrates to schema version 3. Two tables link saved run IDs to validated remote request IDs in order. The association and the evidence commit together. Older v2 rows remain history entries with their original identity and timestamps. The prior schema remains readable by this application. Use db backup before opening the same database in the upgraded dashboard. [Technical guide](final/TECHNICAL_GUIDE.md).

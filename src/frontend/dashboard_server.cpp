@@ -243,7 +243,7 @@ Dashboard::Dashboard(Config configValue)
     : config(std::move(configValue)), store_(config.database), remote_(config.database)
 {
     store_.initialize();
-    remote_.migrate();
+    remote_.enableReports();
     worker_ = std::thread(&Dashboard::work, this);
 }
 
@@ -344,7 +344,15 @@ Json Dashboard::report(const std::string& id) const
     page.limit = 65;
     const auto historyRows = store_.history(page);
     if (historyRows.empty()) {
-        throw ApiError(404, "Saved verification run was not found");
+        const auto remoteRows = remote_.report(id);
+        if (remoteRows.empty()) {
+            throw ApiError(404, "Saved verification run was not found");
+        }
+        auto rows = Json::array();
+        for (const auto& item : remoteRows) {
+            rows.push_back(remoteJson(item));
+        }
+        return scopedReport(id, remoteRows.front().referenceId, remoteRows.front().policy, std::move(rows), true);
     }
     if (historyRows.size() == 65) {
         throw ApiError(413, "Saved run exceeds the dashboard report limit");
@@ -610,7 +618,7 @@ Json Dashboard::observeRemote(const Job& item, const CancelCheck& cancel) const
         return agent.scopes.empty();
     }), coordinator.agents.end());
     auto rows = Json::array();
-    for (const auto& result : net::Coordinator(std::move(coordinator)).verify(cancel)) {
+    for (const auto& result : net::Coordinator(std::move(coordinator)).verify(cancel, item.id)) {
         rows.push_back(remoteJson(result));
     }
     return scopedReport(item.id, item.reference, item.policy, std::move(rows), true);
@@ -759,6 +767,10 @@ void Dashboard::routes(httplib::Server& server)
         net::fields(input, {"id"});
         jsonReply(response, job(idValue(input.at("id")), true));
     });
+    api("/api/v1/reports", false, true, [this](const auto&, auto& response) {
+        const auto latest = remote_.latestReportId();
+        jsonReply(response, {{"latest_remote", latest ? Json(*latest) : Json(nullptr)}});
+    });
     api("/api/v1/report", false, true, [this](const auto& request, auto& response) {
         const auto id = idValue(queryValue(request, "id"));
         auto result = report(id);
@@ -790,6 +802,9 @@ Pool* webPool()
 
 int runDashboard(const std::vector<std::filesystem::path>& args)
 {
+    if (!args.empty() && args[0] == "prepare-demo") {
+        return prepareDemo(args);
+    }
     if (args.size() != 3 || args[0] != "serve" || args[1] != "--config") {
         throw std::invalid_argument("Expected dashboard serve --config CONFIG");
     }
@@ -806,6 +821,9 @@ int runDashboard(const std::vector<std::filesystem::path>& args)
     }
     stopping.store(false, std::memory_order_relaxed);
     const auto previous = std::signal(SIGINT, requestStop);
+#ifdef _WIN32
+    const auto previousBreak = std::signal(SIGBREAK, requestStop);
+#endif
     std::atomic<bool> exited{false};
     std::thread listener([&] {
         server.listen_after_bind();
@@ -819,6 +837,9 @@ int runDashboard(const std::vector<std::filesystem::path>& args)
     server.stop();
     listener.join();
     std::signal(SIGINT, previous);
+#ifdef _WIN32
+    std::signal(SIGBREAK, previousBreak);
+#endif
     return 0;
 }
 

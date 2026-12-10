@@ -56,7 +56,7 @@ class Coordinator {
 public:
     explicit Coordinator(CoordinatorConfig config);
     std::vector<std::pair<std::string, std::string>> status(const CancelCheck& cancelled = {}) const;
-    std::vector<RemoteCheck> verify(const CancelCheck& cancelled = {}) const;
+    std::vector<RemoteCheck> verify(const CancelCheck& cancelled = {}, std::string_view runId = {}) const;
 
 private:
     CoordinatorConfig config_;

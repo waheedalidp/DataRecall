@@ -21,6 +21,7 @@ public:
 };
 
 Config loadConfig(const std::filesystem::path& path);
+int prepareDemo(const std::vector<std::filesystem::path>& args);
 int runDashboard(const std::vector<std::filesystem::path>& args);
 
 }  // namespace datarecall::dashboard

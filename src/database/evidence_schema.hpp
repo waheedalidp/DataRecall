@@ -78,6 +78,14 @@ OR (evidence IS NULL AND failure IS NOT NULL AND observation_id IS NULL))) STRIC
     {"agent_clock", "CREATE TABLE agent_clock(singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_ms INTEGER NOT NULL) STRICT"}
 }};
 
+inline constexpr int reportSchemaVersion = 3;
+inline constexpr std::array<SchemaObject, 2> reportSchema{{
+    {"distributed_runs", "CREATE TABLE distributed_runs(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE CHECK(length(id)=32)) STRICT"},
+    {"distributed_run_checks", R"(CREATE TABLE distributed_run_checks(
+run_id TEXT NOT NULL REFERENCES distributed_runs(id), ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 0 AND 63),
+request_id TEXT NOT NULL UNIQUE REFERENCES remote_evidence(request_id), PRIMARY KEY(run_id,ordinal)) STRICT)"}
+}};
+
 void checkEvidenceSchema(const class Connection& connection, bool requireRemote = false);
 
 }  // namespace datarecall::db

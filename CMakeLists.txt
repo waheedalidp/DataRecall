@@ -1,11 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
-project(DataRecall VERSION 0.1.0 LANGUAGES CXX)
+project(DataRecall VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(datarecall src/main.cpp)
+target_compile_definitions(datarecall PRIVATE DATARECALL_VERSION="${PROJECT_VERSION}")
 
 add_library(datarecall_dsa STATIC
     src/core_dsa/queue.cpp
@@ -164,7 +165,7 @@ if(TARGET datarecall_network)
     endforeach()
     configure_file(src/frontend/dashboard_assets.hpp.in generated/dashboard_assets.hpp @ONLY)
     add_library(datarecall_dashboard STATIC src/frontend/dashboard_config.cpp
-        src/frontend/dashboard_evidence.cpp src/frontend/dashboard_server.cpp)
+        src/frontend/dashboard_evidence.cpp src/frontend/dashboard_server.cpp src/frontend/dashboard_demo.cpp)
     target_include_directories(datarecall_dashboard PUBLIC src/frontend PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(datarecall_dashboard PUBLIC datarecall_network PRIVATE
         ${DATARECALL_HTTP_LIBRARY} OpenSSL::Crypto Threads::Threads)
@@ -292,6 +293,10 @@ if(BUILD_TESTING)
         set_tests_properties(datarecall.network.loopback PROPERTIES TIMEOUT 180)
     endif()
     if(TARGET datarecall_dashboard)
+        add_test(NAME datarecall.release.demo
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/release/demo_test.py"
+                "$<TARGET_FILE:datarecall>" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures"
+                "${CMAKE_CURRENT_BINARY_DIR}")
         add_test(NAME datarecall.dashboard.api
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/dashboard/api_test.py"
                 "$<TARGET_FILE:datarecall>" "${DATARECALL_OPENSSL_TOOL}"
