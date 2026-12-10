@@ -11,54 +11,52 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Install official Debian development packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkg-config python3 openssl libssl-dev libpng-dev libjpeg62-turbo-dev libsqlite3-dev libcpp-httplib-dev nlohmann-json3-dev
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install SQLite and image decoder development packages
+      - name: Check required dependency failures
         run: |
-          source_list=/etc/apt/sources.list.d/ubuntu.sources
-          if [[ ! -s "$source_list" ]]; then
-            source_list=/etc/apt/sources.list
-          fi
-          apt_sources=(-o "Dir::Etc::sourcelist=$source_list" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${apt_sources[@]}" update
-          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends libpng-dev libjpeg-turbo8-dev libsqlite3-dev
-          pkg-config --modversion libpng libjpeg sqlite3
-      - name: Verify required-decoder configuration fails closed
-        run: |
-          if cmake -S . -B build/missing-decoder \
-              -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DCMAKE_DISABLE_FIND_PACKAGE_PNG=ON \
-              > "$RUNNER_TEMP/missing-decoder.log" 2>&1; then
-            echo "Required-decoder configuration unexpectedly succeeded"
-            exit 1
-          fi
-          grep -F 'PNG/JPEG decoding is required.' "$RUNNER_TEMP/missing-decoder.log"
-      - name: Verify required SQLite configuration fails closed
-        run: |
-          if cmake -S . -B build/missing-sqlite -DDATARECALL_REQUIRE_DATABASE=ON \
-              -DCMAKE_DISABLE_FIND_PACKAGE_SQLite3=ON > "$RUNNER_TEMP/missing-sqlite.log" 2>&1; then
-            echo "Required SQLite configuration unexpectedly succeeded"
-            exit 1
-          fi
-          grep -F 'DataRecall database support requires SQLite' "$RUNNER_TEMP/missing-sqlite.log"
+          check_missing() {
+            local label=$1
+            local message=$2
+            shift 2
+            if cmake -S . -B "build/missing-$label" "$@" > "build/$label.log" 2>&1; then
+              echo "Required $label configuration unexpectedly succeeded"
+              exit 1
+            fi
+            grep -F "$message" "build/$label.log"
+          }
+          mkdir -p build
+          check_missing decoder 'PNG/JPEG decoding is required.' -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DCMAKE_DISABLE_FIND_PACKAGE_PNG=ON
+          check_missing sqlite 'DataRecall database support requires SQLite' -DDATARECALL_REQUIRE_DATABASE=ON -DCMAKE_DISABLE_FIND_PACKAGE_SQLite3=ON
+          check_missing networking 'Networking requires SQLite' -DDATARECALL_REQUIRE_NETWORKING=ON -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON
       - name: Build and run CTest
         run: |
-          pkg-config --modversion libcrypto
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
-            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON \
+            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror"
-          cmake --build build --parallel
-          cmake --build build --target test_database
+          cmake --build build --parallel 2
           ctest --test-dir build --verbose --output-on-failure
-      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+      - name: Run AddressSanitizer, leak detection and UndefinedBehaviorSanitizer
         env:
-          ASAN_OPTIONS: detect_leaks=1
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
-          DATARECALL_REQUIRE_IMAGE_DECODERS: '1'
         run: |
-          ./scripts/verify-phase7.sh build/sanitized -g -O1 -fsanitize=address,undefined \
-            -fno-omit-frame-pointer -fno-pie -no-pie
+          cmake -S . -B build/sanitized -DCMAKE_BUILD_TYPE=Debug \
+            -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
+          cmake --build build/sanitized --parallel 2
+          ctest --test-dir build/sanitized --verbose --output-on-failure
 
   windows:
     runs-on: windows-latest
@@ -66,10 +64,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install SQLite development package
+      - name: Install SQLite and TLS development packages with vcpkg
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static-md
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static-md "cpp-httplib[core,openssl]:x64-windows-static-md" nlohmann-json:x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and run CTest
         shell: pwsh
@@ -79,14 +77,11 @@ jobs:
           if ($openssl) {
             $roots += Split-Path (Split-Path $openssl.Source -Parent) -Parent
           }
-          $root = $roots | Where-Object { $_ -and (Test-Path "$_/include/openssl/evp.h") } |
-            Select-Object -First 1
-          if (-not $root) { throw 'The Windows image has no preinstalled OpenSSL development files.' }
-          $env:PATH = "$root/bin;$env:PATH"
-          cmake -S . -B build "-DOPENSSL_ROOT_DIR=$root" "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          $root = $roots | Where-Object { $_ -and (Test-Path "$_/bin/openssl.exe") } | Select-Object -First 1
+          if (-not $root) { throw 'The Windows image has no OpenSSL CLI for temporary test certificates.' }
+          Remove-Item Env:OPENSSL_ROOT_DIR -ErrorAction SilentlyContinue
+          cmake -S . -B build "-DCMAKE_CXX_FLAGS=/W4 /WX /EHsc" -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_NETWORKING=ON "-DDATARECALL_OPENSSL_TOOL=$root/bin/openssl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Debug --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Debug --target test_database
+          cmake --build build --config Debug --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Debug --verbose --output-on-failure

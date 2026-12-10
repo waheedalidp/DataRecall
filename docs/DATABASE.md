@@ -111,3 +111,7 @@ A future authenticated storage-agent interface can submit validated observations
 - Why can a composite index help a filtered page but leave a full load expensive?
 - What is the difference between SQLite's B-tree and DataRecall's BKTree?
 - What does a backup preserve, and what protection does the local database still need?
+
+## Phase 8 schema revision
+
+A coordinator or agent validates the exact Phase 7 schema before adding networking tables in one transaction and setting `PRAGMA user_version=2`. The original `schema_info` row remains the revision marker for the unchanged local schema. `remote_evidence` references `reference_records(id,sha256)` and contains one unique correlated request, pin, scope, request timing, evidence document or failure, and assessment per check. The `remote_timeline` index begins with agent ID, scope key and reference ID. `agent_replay` stores each recently accepted request ID and `agent_clock` tracks the durable clock watermark. Run `db init` before first use and keep coordinator and agent databases separate. The same `db backup` command supports migrated databases. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).

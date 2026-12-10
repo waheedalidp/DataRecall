@@ -61,4 +61,23 @@ OR (type NOT IN(0,1) AND absence_id IS NULL AND interval_start IS NULL AND inter
     {"unique_episode", "CREATE UNIQUE INDEX unique_episode ON event_assessments(absence_id,type) WHERE absence_id IS NOT NULL"}
 }};
 
+// The original schema_info row tracks the unchanged Phase 7 tables.
+inline constexpr int remoteSchemaVersion = 2;
+inline constexpr std::array<SchemaObject, 4> remoteSchema{{
+    {"remote_evidence", R"(CREATE TABLE remote_evidence(
+seq INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, agent_id TEXT NOT NULL, peer_pin TEXT NOT NULL,
+scope_key TEXT NOT NULL, reference_id TEXT NOT NULL, sha256 TEXT NOT NULL,
+sent_ms INTEGER NOT NULL CHECK(sent_ms>=0), received_ms INTEGER NOT NULL CHECK(received_ms>=sent_ms),
+policy INTEGER NOT NULL CHECK(policy IN(0,1)), threshold INTEGER NOT NULL CHECK(threshold BETWEEN 0 AND 64),
+observation_id TEXT UNIQUE, evidence TEXT, failure TEXT, assessment TEXT NOT NULL,
+FOREIGN KEY(reference_id,sha256) REFERENCES reference_records(id,sha256),
+CHECK((evidence IS NOT NULL AND failure IS NULL AND observation_id IS NOT NULL)
+OR (evidence IS NULL AND failure IS NOT NULL AND observation_id IS NULL))) STRICT)"},
+    {"remote_timeline", "CREATE INDEX remote_timeline ON remote_evidence(agent_id,scope_key,reference_id,seq)"},
+    {"agent_replay", "CREATE TABLE agent_replay(request_id TEXT PRIMARY KEY, sent_ms INTEGER NOT NULL) STRICT"},
+    {"agent_clock", "CREATE TABLE agent_clock(singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_ms INTEGER NOT NULL) STRICT"}
+}};
+
+void checkEvidenceSchema(const class Connection& connection, bool requireRemote = false);
+
 }  // namespace datarecall::db

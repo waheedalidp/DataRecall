@@ -18,3 +18,14 @@
 *.[sS][qQ][lL][iI][tT][eE]3-journal
 *.[sS][qQ][lL][iI][tT][eE]3-wal
 *.[sS][qQ][lL][iI][tT][eE]3-shm
+
+# Private networking settings and certificate material
+/private/
+*.agent.json
+*.coordinator.json
+*.[pP][eE][mM]
+*.[kK][eE][yY]
+*.[cC][sS][rR]
+*.[pP]12
+*.[pP][fF][xX]
+*.pyc

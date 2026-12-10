@@ -99,17 +99,24 @@ std::int64_t pragma(const Connection& connection, const char* sql)
     return query.integer(0, 0, std::numeric_limits<int>::max());
 }
 
-void checkSchema(const Connection& connection)
+void checkSchema(const Connection& connection, bool requireRemote = false)
 {
+    const auto revision = pragma(connection, "PRAGMA user_version");
     if (pragma(connection, "PRAGMA application_id") != db::applicationId ||
-        pragma(connection, "PRAGMA user_version") != db::schemaVersion) {
+        (revision != db::schemaVersion && revision != db::remoteSchemaVersion) ||
+        (requireRemote && revision != db::remoteSchemaVersion)) {
         throw std::runtime_error("Unrecognized DataRecall SQLite database or schema version");
     }
     std::map<std::string_view, std::string_view> expected;
     for (const auto& item : db::schema) {
         expected.emplace(item.name, item.sql);
     }
-    Statement objects(connection, "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL LIMIT 16");
+    if (revision == db::remoteSchemaVersion) {
+        for (const auto& item : db::remoteSchema) {
+            expected.emplace(item.name, item.sql);
+        }
+    }
+    Statement objects(connection, "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL LIMIT 20");
     while (objects.row()) {
         const auto name = objects.text(0, 128);
         const auto found = expected.find(name);
@@ -448,6 +455,11 @@ SQLiteObservationStore::SQLiteObservationStore(std::filesystem::path file, db::L
     : file_(std::move(file)), limits_(limits)
 {
     limits_.validate();
+}
+
+void db::checkEvidenceSchema(const Connection& connection, bool requireRemote)
+{
+    checkSchema(connection, requireRemote);
 }
 
 void SQLiteObservationStore::initialize() const

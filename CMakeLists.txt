@@ -114,6 +114,42 @@ elseif(DATARECALL_REQUIRE_DATABASE)
     message(FATAL_ERROR "DataRecall database support requires SQLite 3.37 or later and the scanner and history modules.")
 endif()
 
+option(DATARECALL_REQUIRE_NETWORKING "Require the mutually authenticated networking module" OFF)
+if(TARGET datarecall_database)
+    find_package(OpenSSL 3.0 QUIET COMPONENTS SSL Crypto)
+    find_package(nlohmann_json 3.11 CONFIG QUIET)
+    find_package(httplib 0.18 CONFIG QUIET)
+    if(TARGET httplib::httplib)
+        set(DATARECALL_HTTP_LIBRARY httplib::httplib)
+    else()
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(HTTP_LIB QUIET IMPORTED_TARGET "cpp-httplib>=0.18")
+            if(TARGET PkgConfig::HTTP_LIB)
+                set(DATARECALL_HTTP_LIBRARY PkgConfig::HTTP_LIB)
+            endif()
+        endif()
+    endif()
+endif()
+if(TARGET datarecall_database AND TARGET OpenSSL::SSL AND TARGET nlohmann_json::nlohmann_json
+        AND DATARECALL_HTTP_LIBRARY)
+    add_library(datarecall_network STATIC src/networking/protocol.cpp src/networking/remote_store.cpp
+        src/networking/network_config.cpp src/networking/network.cpp)
+    target_include_directories(datarecall_network PUBLIC src/networking)
+    target_link_libraries(datarecall_network PUBLIC datarecall_database nlohmann_json::nlohmann_json
+        PRIVATE ${DATARECALL_HTTP_LIBRARY} OpenSSL::SSL OpenSSL::Crypto)
+    target_compile_definitions(datarecall_network PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+    if(WIN32)
+        target_compile_definitions(datarecall_network PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_link_libraries(datarecall_network PRIVATE ws2_32 crypt32)
+    endif()
+    target_sources(datarecall PRIVATE src/networking/network_cli.cpp)
+    target_link_libraries(datarecall PRIVATE datarecall_network)
+    target_compile_definitions(datarecall PRIVATE DATARECALL_HAS_NETWORKING)
+elseif(DATARECALL_REQUIRE_NETWORKING)
+    message(FATAL_ERROR "Networking requires SQLite, OpenSSL 3 SSL, cpp-httplib 0.18+, and nlohmann-json 3.11+.")
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(
@@ -208,5 +244,19 @@ if(BUILD_TESTING)
                 "-DDATARECALL_EXECUTABLE=$<TARGET_FILE:datarecall>"
                 "-DFIXTURE_BASE=${CMAKE_CURRENT_BINARY_DIR}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/database/cli_test.cmake")
+    endif()
+    if(TARGET datarecall_network)
+        find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+        find_program(DATARECALL_OPENSSL_TOOL NAMES openssl REQUIRED)
+        add_executable(test_remote_store tests/networking/test_remote_store.cpp)
+        target_include_directories(test_remote_store PRIVATE tests/dsa)
+        target_link_libraries(test_remote_store PRIVATE datarecall_network)
+        add_test(NAME datarecall.network.store COMMAND test_remote_store "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME datarecall.network.loopback
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/networking/loopback_test.py"
+                "$<TARGET_FILE:datarecall>" "${DATARECALL_OPENSSL_TOOL}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghost/fixtures" "${CMAKE_CURRENT_BINARY_DIR}"
+                "$<BOOL:${DATARECALL_IMAGE_DECODERS}>")
+        set_tests_properties(datarecall.network.loopback PROPERTIES TIMEOUT 180)
     endif()
 endif()
