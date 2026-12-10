@@ -115,3 +115,7 @@ Welcome to DataRecall.
 - [Requirements](docs/REQUIREMENTS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Development rules](AGENTS.md)
+
+## Phase 8 authenticated storage agents
+
+Agents listen on loopback and accept verification only from an enrolled coordinator using mutual TLS. Each scope ID maps to an operator-authorized directory on the agent. Enable the module with `-DDATARECALL_REQUIRE_NETWORKING=ON` and run the synthetic multiprocess demonstration with `ctest --test-dir build -V -R datarecall.network`. The setup guide covers certificates, dependencies, configuration examples and CLI commands. See [Distributed Networking](docs/DISTRIBUTED_NETWORKING.md).

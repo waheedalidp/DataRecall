@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "demo-agent",
+  "port": 8443,
+  "tls": {
+    "certificate": "/example/private/demo-agent.pem",
+    "key": "/example/private/demo-agent.key",
+    "trust": "/example/private/demo-ca.pem"
+  },
+  "coordinator_pin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "replay_database": "/example/private/agent-replay.sqlite3",
+  "scan_seconds": 10,
+  "scopes": [
+    {"id": "demo-scope", "directory": "/example/demo-scope", "known": []}
+  ]
+}

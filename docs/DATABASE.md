@@ -99,10 +99,6 @@ Measured on Linux with GCC `-O2` and SQLite 3.46.1. Timings are milliseconds. Fi
 
 SQLite was faster for the 10-record append and filtered page at 1,000 and 4,000 records. The snapshot was faster for initial creation and full loads, and used less disk space at every size. Initial SQLite creation includes schema creation and saving a reference. Run `benchmark_database` from the build directory to repeat the comparison.
 
-## Phase 8 integration
-
-A future authenticated storage-agent interface can submit validated observations alongside agent identity, request ID, authorization provenance, and agent timestamps. The database can store those records under the existing reference, scope, and run relationships after the verification boundary validates the message and its provenance. Stable IDs support deduplication. Peer authorization, authenticated transport, replay protection, and clock reconciliation belong to Phase 8.
-
 ## Viva questions
 
 - Why do reference IDs remain distinct when SHA-256 values are equal?
@@ -111,3 +107,7 @@ A future authenticated storage-agent interface can submit validated observations
 - Why can a composite index help a filtered page but leave a full load expensive?
 - What is the difference between SQLite's B-tree and DataRecall's BKTree?
 - What does a backup preserve, and what protection does the local database still need?
+
+## Phase 8 schema revision
+
+A coordinator or agent validates the exact Phase 7 schema before adding networking tables in one transaction and setting `PRAGMA user_version=2`. The original `schema_info` row remains the revision marker for the unchanged local schema. `remote_evidence` references `reference_records(id,sha256)` and contains one unique correlated request, pin, scope, request timing, evidence document or failure, and assessment per check. The `remote_timeline` index begins with agent ID, scope key and reference ID. `agent_replay` stores each recently accepted request ID and `agent_clock` tracks the durable clock watermark. Run `db init` before first use and keep coordinator and agent databases separate. The same `db backup` command supports migrated databases. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).

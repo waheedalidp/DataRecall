@@ -48,7 +48,7 @@ The optional database module implements the Phase 6 ObservationStore contract wi
 | `src/database/` | Persist references, runs, scoped observations, evidence, and assessments in SQLite. |
 | `src/frontend/` | Present evidence, storage states, and coverage gaps to the user. |
 
-The other module directories remain reserved for their planned implementations. The terminal frontend will present evidence supplied by the verification modules, and verification will consume observations collected through the scanning and networking boundaries. This gives the test suite entry points for checking evidence handling independently of terminal formatting.
+The terminal CLI presents evidence supplied by verification and networking modules. Tests can exercise evidence handling independently of terminal formatting. The frontend directory is reserved for the Phase 9 dashboard.
 
 ## Storage states
 
@@ -61,3 +61,7 @@ Every result applies to a file identity, a defined storage scope, and an observa
 | **Unknown** | Evidence is insufficient to establish absence or confirm a remaining copy. Examples include an unreachable server, a permission error, or incomplete coverage. |
 
 Record coverage gaps alongside the result. A resurrection finding requires a prior **Verified** observation followed by a comparable **Remaining** observation. A first successful observation after an **Unknown** result can establish a remaining copy, with its earlier history still unknown.
+
+## Phase 8 distributed networking
+
+`src/networking/` contains the TLS transport, bounded JSON protocol, configuration parser, coordinator, storage agent, and remote SQLite store. The agent feeds an explicitly configured directory and minimized saved fingerprint into the existing verifier. The coordinator authenticates and correlates each returned observation, commits a remote batch, and applies Phase 6 comparison independently per agent and scope. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).

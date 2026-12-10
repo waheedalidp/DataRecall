@@ -1,6 +1,6 @@
 # DataRecall development rules
 
-- Work only on the phase the user authorizes. Phase 7 covers SQLite storage of locally collected evidence. Preserve Phase 1 through Phase 6 functionality and tests. Begin Phase 8 only when instructed.
+- Work only on the phase the user authorizes. Phase 8 covers explicitly enrolled storage agents and authenticated remote verification. Preserve Phase 1 through Phase 7 functionality and tests. Begin Phase 9 only when instructed.
 - Use standard C++17 and CMake. Support Windows and Linux where practical, and document platform-specific assumptions.
 - Follow object-oriented design for components with state or behavior. Put class declarations in headers and implementations in source files.
 - Implement the core data structures manually as classes in the appropriate later phases. Document their invariants and time and space complexity.
@@ -11,3 +11,5 @@
 - Document important architectural decisions and keep the scope and roadmap accurate.
 - Keep dependencies to a minimum. Obtain permission before installing software and keep edits within the project workspace.
 - Use generated synthetic files during development and testing. Keep file contents, private paths, saved reference records, observation histories, evidence databases, fingerprints, and scan logs out of Git history and external services.
+
+- Bind storage agents to loopback. Use explicit certificate pinning and mutually authenticated TLS. Keep real agent configurations, PEM credentials and remote evidence outside Git.

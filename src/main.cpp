@@ -18,6 +18,9 @@
 #ifdef DATARECALL_HAS_DATABASE
 #include "database_cli.hpp"
 #endif
+#ifdef DATARECALL_HAS_NETWORKING
+#include "network.hpp"
+#endif
 
 namespace {
 
@@ -67,6 +70,10 @@ int main(int argc, char* argv[])
 #ifdef DATARECALL_HAS_DATABASE
     const bool databaseCommand = command == L"db";
 #endif
+#ifdef DATARECALL_HAS_NETWORKING
+    const bool agentCommand = command == L"agent";
+    const bool coordinatorCommand = command == L"coordinator";
+#endif
 #else
     const std::string_view command(argv[1]);
     const bool scanCommand = command == "scan";
@@ -84,6 +91,10 @@ int main(int argc, char* argv[])
 #endif
 #ifdef DATARECALL_HAS_DATABASE
     const bool databaseCommand = command == "db";
+#endif
+#ifdef DATARECALL_HAS_NETWORKING
+    const bool agentCommand = command == "agent";
+    const bool coordinatorCommand = command == "coordinator";
 #endif
 #endif
     try {
@@ -114,6 +125,11 @@ int main(int argc, char* argv[])
             return datarecall::runDatabase({argv + 2, argv + argc});
         }
 #endif
+#ifdef DATARECALL_HAS_NETWORKING
+        if (agentCommand || coordinatorCommand) {
+            return datarecall::net::runNetwork(agentCommand, {argv + 2, argv + argc});
+        }
+#endif
     } catch (const std::exception& error) {
         std::cerr << "DataRecall: " << error.what() << '\n';
         return EXIT_FAILURE;
@@ -132,6 +148,11 @@ int main(int argc, char* argv[])
 #endif
 #ifdef DATARECALL_HAS_DATABASE
     std::cerr << "       datarecall db COMMAND DATABASE.sqlite3 [ARGUMENTS]\n";
+#endif
+#ifdef DATARECALL_HAS_NETWORKING
+    std::cerr << "       datarecall agent serve --config CONFIG\n"
+              << "       datarecall coordinator verify|status --config CONFIG\n"
+              << "       datarecall coordinator history DATABASE.sqlite3\n";
 #endif
 #else
     static_cast<void>(argv);

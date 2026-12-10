@@ -151,3 +151,7 @@ Custom HashTables validate observation IDs and index observations by saved refer
 ## Phase 7 persistent indexes
 
 SQLite uses internal B-tree indexes for durable reference and scope queries. The same Phase 6 classifier consumes retrieved observations. The manually implemented scanner and snapshot timeline structures still serve their original roles. See the [database guide](DATABASE.md) for query complexity and measured storage costs.
+
+## Phase 8 scheduling and lookup
+
+An explicit FIFO queue schedules at most 64 scope checks. The custom hash table resolves an enrolled agent ID to its config position. The scanner still uses its general tree, DFS, hash table with linked locations, and BK-tree for visual search. SQLite indexes remote history by agent, scope and reference so historical reads do not load every record. See [Distributed Networking](DISTRIBUTED_NETWORKING.md).

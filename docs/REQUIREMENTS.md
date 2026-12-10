@@ -54,3 +54,7 @@
 - Never automatically delete personal files.
 - Reuse the handwritten DSA classes and test how callers use them. Keep header declarations separate from source implementations and document complexity for new operations.
 - Keep Windows and Linux support practical. Document platform differences and use portable code where possible.
+
+## Phase 8 requirements
+
+Require explicitly enrolled agent and coordinator TLS certificates, an operator-selected allowlist, bounded protocol parsing, durable replay protection, and correlated remote evidence. A transport or authentication failure produces unknown. Use per-agent timelines with conservative clock checks. Retain separate local and remote evidence and keep the executable's local commands available when networking dependencies are unavailable.
