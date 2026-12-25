@@ -1,41 +1,78 @@
 # DataRecall
 
-**Deleted Doesn't Always Mean Gone.**
+**DSA-driven data deletion verification and ghost copy detection**
 
-DataRecall is a university C++ project for finding retained file copies, verifying deletion across authorized storage, and detecting when a copy reappears. Phase 1 provides the terminal welcome screen and an automated startup test. Phase 2 adds a reusable in-memory library with six manually implemented data structures, tested using synthetic identifiers. Phase 3 adds read-only scanning of an explicitly authorized directory and streaming SHA-256 fingerprints. Phase 4 adds exact copy discovery against a caller-provided inventory and optional visual matching for PNG and JPEG. Phase 5 saves local reference fingerprints and verifies explicitly authorized scopes even after the original is gone. Phase 6 stores local observations and detects comparable reappearances. Phase 7 adds optional SQLite evidence storage.
+DataRecall is a C++17 university project that applies custom data structures and algorithms to a practical digital privacy problem: determining whether a registered file still exists within authorized storage, even if it has been renamed or visually modified.
 
+The system performs read-only checks, records evidence, and presents results in a local web dashboard.
 
-## Release candidate quick start
+## Core features
 
-Download your platform artifact from the final PR's successful private Actions run. Verify the SHA-256 file against the inner archive, extract the entire archive and run Start-DataRecall with an explicitly selected private demo parent. Open the loopback URL printed in the terminal and enter its separate passcode. The package includes generated image fixtures for the demo. See the [Windows and Linux user guide](docs/final/USER_GUIDE.md).
+- **Exact copy detection:** SHA-256 fingerprints identify files with matching bytes.
+- **Visual similarity search:** perceptual image hashes and a BK-tree find possible resized or recompressed PNG/JPEG copies.
+- **Deletion verification:** checks registered files against authorized storage scopes.
+- **Reappearance detection:** compares historical observations to identify a confirmed return after verified absence.
+- **Persistent evidence:** SQLite stores observations, results, and verification history.
+- **Dashboard and optional distributed verification:** the local browser interface displays evidence, reports, and lineage; enrolled storage agents communicate using mutual TLS.
 
-The [final project report](docs/final/PROJECT_REPORT.md), [demo guide](docs/final/DEMONSTRATION_GUIDE.md), [testing report](docs/final/TESTING_REPORT.md) and [DSA explanation](docs/final/DSA_EXPLANATION.md) accompany the release candidate.
+## Data structures and algorithms
 
-## Prerequisites
+The core data structures are implemented as C++ classes in [`src/core_dsa/`](src/core_dsa/), with headers, source files, and independent tests.
 
-- CMake 3.20 or newer, including CTest.
-- A C++17 compiler and the matching build tool for your CMake generator. Typical Linux setups use GCC or Clang with Make or Ninja. Windows can use Visual Studio with MSVC and the C++ desktop development workload.
+| Structure | Application in DataRecall | Key complexity |
+| --- | --- | --- |
+| [Queue](src/core_dsa/queue.cpp) | FIFO scheduling for authorized scan and verification jobs | Enqueue/dequeue: O(1) |
+| [Doubly linked list](src/core_dsa/doubly_linked_list.cpp) | Matching file locations and snapshot timeline positions | End insertion: O(1); search: O(n) |
+| [Hash table](src/core_dsa/hash_table.cpp) | Exact fingerprint indexing and agent lookup | Expected key lookup: O(1); worst case: O(n) |
+| [General tree](src/core_dsa/general_tree.cpp) | Observed directory hierarchy | Lookup/traversal: O(n) |
+| [Graph](src/core_dsa/graph.cpp) | Evidence lineage and recorded relationships | BFS/DFS: O(V + E) |
+| [BK-tree](src/core_dsa/bk_tree.cpp) | Perceptual similarity search using Hamming distance | Worst-case node visits: O(n), plus result sorting |
+| [Binary heap priority queue](src/core_dsa/priority_queue.cpp) | Implemented and independently tested priority selection; not used by live FIFO scheduling | Peek: O(1); insertion amortized O(log n); removal O(log n) |
 
-The scanner requires OpenSSL 3 Crypto headers and libraries. On Linux, use the distribution's OpenSSL development package, a Linux 5.6+ kernel, current Linux headers, and a mounted `/proc`. On Windows, use an OpenSSL 3 development build that matches the compiler and target architecture. Set `-DOPENSSL_ROOT_DIR=PATH` at configuration time if needed, and make the matching OpenSSL DLLs available on `PATH` for a dynamic build.
+The scanner uses iterative depth-first search; the graph and general tree also support traversal operations. See the [DSA explanation](docs/final/DSA_EXPLANATION.md) for dry runs, complexity qualifications, use cases, and measured benchmarks.
 
-Without supported scanner dependencies, CMake builds the Phase 1 welcome screen and Phase 2 tests. You can explicitly request that baseline with `-DDATARECALL_ENABLE_SCANNER=OFF`. The test suite uses CTest and requires no external test framework.
+## How it works
 
-## Build, test, and run
+1. Register a reference file and save its fingerprints.
+2. Select an explicitly authorized storage scope.
+3. Traverse files and compare exact fingerprints or supported visual fingerprints.
+4. Record the result as **REMAINING**, **VERIFIED_ABSENT**, or **UNKNOWN**.
+5. Store observations and compare compatible checks to identify reappearances.
+6. Review evidence, lineage, and reports in the dashboard.
 
-Run these commands from the project root.
+Verification is scoped to the directories, policy, and time observed. It does not prove permanent deletion from every possible device or backup. A visual candidate alone is not proof of an exact copy. See [security and limitations](docs/final/SECURITY_AND_LIMITATIONS.md).
 
-### Linux with Make or Ninja
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [`src/core_dsa/`](src/core_dsa/) | Custom data structures |
+| [`src/file_scanning/`](src/file_scanning/) | Read-only traversal and file metadata |
+| [`src/cryptography/`](src/cryptography/) | SHA-256 fingerprinting |
+| [`src/ghost_copy_detection/`](src/ghost_copy_detection/) | Exact and visual matching; reference records |
+| [`src/deletion_verification/`](src/deletion_verification/) | Scoped verification |
+| [`src/resurrection_detection/`](src/resurrection_detection/) | Observation comparisons and reappearance detection |
+| [`src/database/`](src/database/) | SQLite evidence storage |
+| [`src/networking/`](src/networking/) | Authenticated storage agents and coordinator |
+| [`src/frontend/`](src/frontend/) | Local REST API and dashboard |
+| [`tests/`](tests/) | Automated unit and integration tests |
+| [`docs/final/`](docs/final/) | Project report, DSA explanations, user guide and viva preparation |
+| [`packaging/`](packaging/) | Release candidate generation and launchers |
+
+## Build and run
+
+Requirements: CMake 3.20+, a C++17 compiler, and the relevant build tools. Full functionality requires OpenSSL 3, SQLite 3.37+, image decoding dependencies (WIC on Windows; libpng and libjpeg on Linux), cpp-httplib and nlohmann-json. See the [technical guide](docs/final/TECHNICAL_GUIDE.md) for setup details and dependency versions.
+
+### Linux
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ./build/datarecall
 ```
 
-### Windows PowerShell with Visual Studio
-
-The Visual Studio 2022 generator requires CMake 3.21 or newer.
+### Windows (PowerShell, Visual Studio 2022)
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022"
@@ -44,89 +81,36 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\Release\datarecall.exe
 ```
 
-Use the generator for your installed Visual Studio version. With a single-configuration generator such as Ninja on Windows, use the Linux configure, build, and test commands above, then run `.\build\datarecall.exe`.
+Choose the generator and dependency toolchain appropriate for your installation. Visual Studio 2022's generator requires CMake 3.21 or newer. To require full dashboard functionality, add `-DDATARECALL_REQUIRE_DASHBOARD=ON -DDATARECALL_REQUIRE_NETWORKING=ON -DDATARECALL_REQUIRE_DATABASE=ON -DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` during configuration.
 
-CTest registers the terminal smoke test and one executable per data structure. To run just the six DSA suites, use `ctest --test-dir build --output-on-failure -R '^datarecall[.]dsa[.]'`. Add `-C Release` for a multi-configuration build.
-
-### Verify the Phase 2 baseline without CMake
-
-On Linux with Bash, GCC, and Python 3, run `./scripts/verify-phase2.sh`. This builds and runs the six DSA suites and the terminal smoke check with strict compiler warnings. It writes build outputs to `build/phase2` by default.
-
-### Phase 3 scanner and Linux fallback
+Run the DSA tests alone with:
 
 ```sh
-./scripts/verify-phase3.sh
-mkdir -p build/example/nested
-printf abc > build/example/example.txt
-printf abc > build/example/nested/copy.bin
-./build/phase3/datarecall scan build/example
+ctest --test-dir build --output-on-failure -R '^datarecall[.]dsa[.]'
 ```
 
-The fallback uses Bash, GCC, Python 3, pkg-config, and OpenSSL 3 development files. For a CMake build, substitute `./build/datarecall` or `.\build\Release\datarecall.exe` on Windows. Supply only a directory you authorize. A missing or unreadable path produces an incomplete result, and fingerprints are shown only for successful reads. Keep scan output private.
+Add `-C Release` with a multi-configuration generator. The BK-tree suite belongs to the ghost-copy tests; run all suites to include it.
 
-### Phase 4 copy search
+For the packaged synthetic demo and dashboard startup instructions, follow the [user guide](docs/final/USER_GUIDE.md) and [demonstration guide](docs/final/DEMONSTRATION_GUIDE.md). Use only synthetic data or storage explicitly authorized for testing.
 
-```sh
-./build/datarecall find-copies "reference.png" "copies" "archive" --known "copies/registered.png" --threshold 8
-```
+## Testing
 
-Supply only authorized paths. Repeat `--known PATH` for more inventory locations. Exact matches and possible visual matches appear in separate lists. Windows MSVC uses WIC from the Windows SDK. On Linux install libpng and libjpeg-turbo development files if authorized to enable image matching. Exact matching remains available in scanner builds without image development dependencies. Run `./scripts/verify-phase4.sh` for the Linux fallback and `./build/phase4/datarecall` for its executable.
+The Phase 10 release candidate passed 27 CTest suites on Linux GCC Debug and Release, Linux sanitizer builds, and Windows MSVC Debug and Release. The tests include data structure operations, scoped scanning, evidence persistence, authenticated loopback agents, REST API behavior, and browser integration.
 
-Set `-DDATARECALL_REQUIRE_IMAGE_DECODERS=ON` when configuring CMake to require PNG and JPEG support. Both CI platforms require it. The Linux fallback has the equivalent `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase4.sh` command.
+- [Phase 10 CI results](https://github.com/waheedalidp/DataRecall/actions/runs/48591193611)
+- [Testing report](docs/final/TESTING_REPORT.md)
 
-### Phase 5 registration and deletion verification
+The recorded CI results refer to the tested release-candidate commit. The Windows candidate is unsigned; no official release tag is required to review the source.
 
-```sh
-./build/datarecall register "approved/original.png" --out "private/reference.drr" --visual
-./build/datarecall verify "private/reference.drr" "approved/archive" "approved/second-folder" --policy visual
-```
+## Project documentation
 
-The output record must be a new `.drr` path. Exact-only verification is the default. The visual policy requires usable perceptual evidence and reports unresolved candidates as unknown. The percentage counts distinct registered directory scopes verified absent under the selected policy.
-
-Run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase5.sh` for the Linux GCC fallback with image decoding enabled.
-
-### Phase 6 observation history
-
-```sh
-./build/datarecall observe private/reference.drr approved/archive --history private/checks.drh
-./build/datarecall history private/checks.drh
-./build/datarecall events private/checks.drh
-```
-
-Supply a private history path and only directories you explicitly authorize. Use `--policy visual` to request perceptual checks. Linux without CMake can run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase6.sh` and use `./build/phase6/datarecall`.
-
-### Phase 7 SQLite evidence
-
-Configure with `-DDATARECALL_REQUIRE_DATABASE=ON` to require SQLite 3.37 or later. Create a private directory before running `datarecall db init private/evidence.sqlite3`. Import a saved `.drr` reference and run `db observe` with its ID and explicitly authorized directories. Use `db history` and `db events` to check persisted evidence. See the database guide for recovering a backup and importing legacy history.
-
-On Linux without CMake, run `DATARECALL_REQUIRE_IMAGE_DECODERS=1 ./scripts/verify-phase7.sh`.
-
-### Expected terminal output without arguments
-
-```text
-DataRecall
-Deleted Doesn't Always Mean Gone.
-
-Welcome to DataRecall.
-```
-
-## Documentation
-
+- [Project report](docs/final/PROJECT_REPORT.md)
+- [Data structures and algorithms](docs/final/DSA_EXPLANATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Data structures guide](docs/DSA_GUIDE.md)
-- [Ghost copies and perceptual hashing](docs/GHOST_COPY_DETECTION.md)
-- [File scanner and fingerprinting](docs/FILE_SCANNER.md)
-- [Saved references and deletion verification](docs/DELETION_VERIFICATION.md)
-- [Observation history and resurrection detection](docs/RESURRECTION_DETECTION.md)
-- [SQLite evidence storage](docs/DATABASE.md)
-- [Requirements](docs/REQUIREMENTS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Development rules](AGENTS.md)
+- [Technical guide](docs/final/TECHNICAL_GUIDE.md)
+- [Viva questions](docs/final/VIVA_QUESTIONS.md)
+- [Dashboard](docs/DASHBOARD.md) and [distributed networking](docs/DISTRIBUTED_NETWORKING.md)
+- [Requirements traceability](docs/final/REQUIREMENTS_TRACEABILITY.md)
+- [Changelog](CHANGELOG.md) and [third-party notices](THIRD_PARTY_NOTICES.md)
 
-## Phase 8 authenticated storage agents
-
-Agents listen on loopback and accept verification only from an enrolled coordinator using mutual TLS. Each scope ID maps to an operator-authorized directory on the agent. Enable the module with `-DDATARECALL_REQUIRE_NETWORKING=ON` and run the synthetic multiprocess demonstration with `ctest --test-dir build -V -R datarecall.network`. The setup guide covers certificates, dependencies, configuration examples and CLI commands. See [Distributed Networking](docs/DISTRIBUTED_NETWORKING.md).
-
-## Phase 9 local dashboard
-
-Build with DATARECALL_REQUIRE_DASHBOARD=ON, adapt the private configuration, and run datarecall dashboard serve --config CONFIG. Open the loopback URL and sign in using the terminal passcode. See the [dashboard guide](docs/DASHBOARD.md).
+DataRecall is designed for authorized, read-only verification. Keep private configurations, credentials, fingerprints, reference records, and evidence databases outside version control.
